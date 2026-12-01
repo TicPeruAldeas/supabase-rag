@@ -107,6 +107,15 @@
     .ghost { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 16px; cursor:pointer; font-size:14px; }
     .newu { margin-top:20px; border-top:1px solid var(--line); padding-top:16px; }
     .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+    /* Confirmación propia (en vez del confirm() del navegador, que muestra la dirección del servidor) */
+    .cfm-card { max-width:440px; }
+    .cfm-text { font-size:14px; line-height:1.5; white-space:pre-line; margin:0 0 16px; }
+    .cfm-btns { display:flex; gap:8px; justify-content:flex-end; }
+    .cfm-btns .sec { background:#fff; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px 18px; font-weight:600; cursor:pointer; font-size:14px; }
+    .cfm-btns .sec:hover { background:#f5f5f5; }
+    .cfm-btns .danger { background:#a3261b; }
+    .cfm-btns .danger:hover { background:#7f1d15; }
+    #modalCfm { z-index:60; }
     /* Subir matriz */
     .mxsel { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:14px; background:#fff; }
     .mxchk { display:flex; gap:8px; align-items:flex-start; font-size:13px; }
@@ -146,6 +155,21 @@
       </div>
       <div class="messages" id="messages"><div class="empty">Selecciona una persona para ver la conversación.</div></div>
     </main>
+  </div>
+
+  <div class="modal" id="modalCfm">
+    <div class="modal-card cfm-card">
+      <div class="modal-head">
+        <h2>Aldeas Infantiles SOS</h2>
+      </div>
+      <div class="modal-body">
+        <p class="cfm-text" id="cfmText"></p>
+        <div class="cfm-btns">
+          <button class="sec" id="cfmNo">Cancelar</button>
+          <button class="primary" id="cfmYes">Aceptar</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="modal" id="modalMx">
@@ -371,7 +395,7 @@
           bTog.onclick=async()=>{ try{ await api("/admin/api/admin-users/"+u.id,{method:"PATCH",body:JSON.stringify({active:!u.active})});
             uMsg(u.active?"Usuario desactivado":"Usuario activado",true); loadAdminUsers(); }catch(e){ uMsg(e.message,false); } };
           const bDel=document.createElement("button"); bDel.className="danger"; bDel.textContent="Eliminar";
-          bDel.onclick=async()=>{ if(!confirm("¿Eliminar a "+u.username+"?\n\nPerderá el acceso al panel de inmediato.")) return;
+          bDel.onclick=async()=>{ if(!(await confirmar("¿Eliminar a "+u.username+"?\n\nPerderá el acceso al panel de inmediato.",{si:"Eliminar",peligro:true}))) return;
             try{ await api("/admin/api/admin-users/"+u.id,{method:"DELETE"}); uMsg("Usuario eliminado",true); loadAdminUsers(); }catch(e){ uMsg(e.message,false); } };
 
           acts.append(bEdit,bTog,bDel);
@@ -418,6 +442,23 @@
           cont.appendChild(nota);
         }
       }catch(e){ cont.innerHTML='<div class="uempty">'+e.message+'</div>'; }
+    }
+
+    // ── Confirmación propia ──
+    function confirmar(texto, opts){
+      opts=opts||{};
+      return new Promise(res=>{
+        const m=$("modalCfm"), y=$("cfmYes"), n=$("cfmNo");
+        $("cfmText").textContent=texto;
+        y.textContent=opts.si||"Aceptar";
+        y.classList.toggle("danger", !!opts.peligro);
+        const fin=(v)=>{ m.classList.remove("open"); y.onclick=n.onclick=m.onclick=null; document.removeEventListener("keydown",esc); res(v); };
+        const esc=(e)=>{ if(e.key==="Escape") fin(false); };
+        y.onclick=()=>fin(true); n.onclick=()=>fin(false);
+        m.onclick=(e)=>{ if(e.target===m) fin(false); };
+        document.addEventListener("keydown",esc);
+        m.classList.add("open"); n.focus();
+      });
     }
 
     // ── Subir matriz de conocimiento (solo administradores generales) ──
@@ -470,9 +511,9 @@
       finally{ $("mxPreview").disabled=false; }
     }
     $("mxPreview").addEventListener("click", ()=>mxEnviar(true));
-    $("mxApply").addEventListener("click", ()=>{
+    $("mxApply").addEventListener("click", async ()=>{
       if(!mxPrevista) return mxMsg("Primero revisa los cambios.");
-      if(!confirm("¿Cargar esta matriz al agente de "+mxPrevista.pais+"? Las familias verán los cambios de inmediato.")) return;
+      if(!(await confirmar("¿Cargar esta matriz al agente de "+mxPrevista.pais+"?\n\nLas familias verán los cambios de inmediato.",{si:"Cargar"}))) return;
       mxEnviar(false);
     });
 
