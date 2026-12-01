@@ -4,7 +4,6 @@
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
-const XLSX = require("xlsx");
 
 // Fecha legible en hora de Colombia/Perú (UTC-5). Si el entorno no soporta
 // zonas horarias, cae a los primeros 16 caracteres del ISO.
@@ -49,12 +48,114 @@ const EVENT_LABELS = {
   consent_prompt: "Solicitud de consentimiento",
   consent_welcome: "Mensaje de bienvenida",
   consent_accept: "Aceptó el consentimiento",
+  survey_prompt: "Encuesta de satisfacción",
+  survey_rating: "Valoración",
+  survey_comment: "Comentario",
+  survey_ask_comment: "Pide un comentario",
+  survey_thanks: "Agradecimiento",
+  inactivity_farewell: "Despedida por inactividad",
 };
 
 function tipoRespuesta(md = {}) {
   if (md.route) return ROUTE_LABELS[md.route] || md.route;
   if (md.event) return EVENT_LABELS[md.event] || "";
   return "";
+}
+
+// ── Excel de exportación con formato (exceljs) ──
+// Agrupa por número: cada conversación lleva una barra de título. Agrega las
+// hojas «Resumen» (totales por país) y «Comentarios» (valoración de la encuesta).
+const XL_AZUL = "FF1F4E79", XL_CELESTE = "FFDDEBF7", XL_BORDE = { style: "thin", color: { argb: "FFD9D9D9" } };
+const RATING_LABELS = { good: "Buena", improve: "Puede mejorar" };
+
+function estiloEncabezado(ws) {
+  const h = ws.getRow(1);
+  h.height = 22;
+  h.eachCell((c) => {
+    c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_AZUL } };
+    c.alignment = { vertical: "middle" };
+  });
+}
+
+async function buildExcelBuffer(turns, { periodo } = {}) {
+  const ExcelJS = require("exceljs");
+  const sorted = [...turns].sort((a, b) =>
+    String(a.country_code).localeCompare(String(b.country_code)) ||
+    String(a.user_id).localeCompare(String(b.user_id)) ||
+    String(a.created_at).localeCompare(String(b.created_at)));
+  const grupos = [];
+  for (const t of sorted) {
+    const last = grupos[grupos.length - 1];
+    if (last && last.country === t.country_code && last.user === t.user_id) last.turns.push(t);
+    else grupos.push({ country: t.country_code || "", user: t.user_id || "", turns: [t] });
+  }
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Mensajes", { views: [{ state: "frozen", ySplit: 1 }] });
+  ws.columns = [
+    { header: "Conversación", width: 13 }, { header: "Fecha y hora", width: 18 },
+    { header: "País", width: 6 }, { header: "Número", width: 16 }, { header: "Rol", width: 11 },
+    { header: "Mensaje", width: 80 }, { header: "Tipo de respuesta", width: 32 }, { header: "ID de contenido", width: 20 },
+  ];
+  grupos.forEach((g, i) => {
+    const n = i + 1;
+    if (n > 1) ws.addRow([]);
+    const tit = ws.addRow([`Conversación ${n}  ·  ${g.user}  ·  ${g.country}  ·  ${fmtFecha(g.turns[0].created_at).slice(0, 10)}  ·  ${g.turns.length} mensajes`]);
+    ws.mergeCells(tit.number, 1, tit.number, 8);
+    tit.height = 20;
+    tit.getCell(1).font = { bold: true, color: { argb: XL_AZUL } };
+    tit.getCell(1).alignment = { vertical: "middle" };
+    for (let k = 1; k <= 8; k++) {
+      tit.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: XL_CELESTE } };
+      tit.getCell(k).border = { top: { style: "medium", color: { argb: XL_AZUL } } };
+    }
+    for (const t of g.turns) {
+      const md = t.metadata || {};
+      const r = ws.addRow([n, fmtFecha(t.created_at), g.country, g.user,
+        t.role === "assistant" ? "Asistente" : "Usuario", t.message || "", tipoRespuesta(md), md.flow_id || ""]);
+      r.eachCell({ includeEmpty: true }, (c) => { c.alignment = { vertical: "top", wrapText: true }; c.border = { bottom: XL_BORDE }; });
+      if (t.role !== "assistant") r.getCell(5).font = { bold: true, color: { argb: "FF2E75B6" } };
+      if (md.event === "survey_rating" || md.event === "survey_comment") r.getCell(6).font = { bold: true };
+    }
+  });
+  ws.autoFilter = { from: "A1", to: "H1" };
+
+  // Resumen por país
+  const paises = [...new Set(grupos.map((g) => g.country))].sort();
+  const rs = wb.addWorksheet("Resumen");
+  rs.columns = [{ header: "Indicador", width: 44 }, ...paises.map((p) => ({ header: p, width: 10 }))];
+  const deP = (p) => sorted.filter((t) => t.country_code === p);
+  const ind = [
+    ["Personas que escribieron", (p) => grupos.filter((g) => g.country === p).length],
+    ["Mensajes de las personas", (p) => deP(p).filter((t) => t.role !== "assistant").length],
+    ["Respuestas de la base de conocimiento", (p) => deP(p).filter((t) => t.metadata?.route === "flow_grounded_rewrite").length],
+    ["Consultas sin coincidencia en la base", (p) => deP(p).filter((t) => t.metadata?.route === "fallback_no_excel").length],
+    ["Valoración «Buena»", (p) => deP(p).filter((t) => t.metadata?.event === "survey_rating" && t.metadata?.rating === "good").length],
+    ["Valoración «Puede mejorar»", (p) => deP(p).filter((t) => t.metadata?.event === "survey_rating" && t.metadata?.rating === "improve").length],
+    ["Comentarios recibidos", (p) => deP(p).filter((t) => t.metadata?.event === "survey_comment").length],
+  ];
+  for (const [nombre, fn] of ind) rs.addRow([nombre, ...paises.map(fn)]);
+  rs.addRow([]);
+  const pie = rs.addRow([`${periodo ? periodo + " · " : ""}Exportado el ${fmtFecha(new Date().toISOString())}`]);
+  pie.getCell(1).font = { italic: true, color: { argb: "FF7F7F7F" } };
+
+  // Comentarios de la encuesta
+  const cs = wb.addWorksheet("Comentarios", { views: [{ state: "frozen", ySplit: 1 }] });
+  cs.columns = [{ header: "Fecha y hora", width: 18 }, { header: "País", width: 6 }, { header: "Número", width: 16 },
+    { header: "Valoración", width: 16 }, { header: "Comentario", width: 70 }];
+  for (const g of grupos) {
+    g.turns.forEach((t, idx) => {
+      if (t.metadata?.event !== "survey_rating") return;
+      const sig = g.turns.slice(idx + 1).find((x) => x.metadata?.event === "survey_rating" || x.metadata?.event === "survey_comment");
+      const com = sig && sig.metadata?.event === "survey_comment" ? (sig.message || "") : "";
+      cs.addRow([fmtFecha(t.created_at), g.country, g.user, RATING_LABELS[t.metadata?.rating] || t.message || "", com])
+        .eachCell({ includeEmpty: true }, (c) => { c.alignment = { vertical: "top", wrapText: true }; });
+    });
+  }
+
+  [ws, rs, cs].forEach(estiloEncabezado);
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
 function safeEqual(a, b) {
@@ -488,22 +589,8 @@ module.exports = function createAdminRouter(supabase) {
       .limit(10000);
     if (error) return res.status(500).json({ error: error.message });
 
-    const rows = (data || []).map((t) => ({
-      "Fecha y hora": fmtFecha(t.created_at),
-      "Rol": t.role === "assistant" ? "Asistente" : "Usuario",
-      "Mensaje": t.message || "",
-      "Canal": t.source || "",
-      "Tipo de respuesta": tipoRespuesta(t.metadata),
-      "ID de contenido": t.metadata?.flow_id || "",
-    }));
-
-    const ws = XLSX.utils.json_to_sheet(rows, {
-      header: ["Fecha y hora", "Rol", "Mensaje", "Canal", "Tipo de respuesta", "ID de contenido"],
-    });
-    ws["!cols"] = [{ wch: 18 }, { wch: 10 }, { wch: 90 }, { wch: 10 }, { wch: 34 }, { wch: 16 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Conversacion");
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const rows = data || [];
+    const buf = await buildExcelBuffer(rows.map((t) => ({ ...t, user_id: user, country_code: country })));
 
     audit(supabase, { user: req.adminUser.name, action: "descargar_excel", country, target: user, ip: clientIp(req), details: { filas: rows.length } });
 
@@ -543,31 +630,16 @@ module.exports = function createAdminRouter(supabase) {
       from += PAGE;
     }
 
-    const rows = all.map((t) => ({
-      "Fecha y hora": fmtFecha(t.created_at),
-      "País": t.country_code || "",
-      "Número": t.user_id || "",
-      "Rol": t.role === "assistant" ? "Asistente" : "Usuario",
-      "Mensaje": t.message || "",
-      "Canal": t.source || "",
-      "Tipo de respuesta": tipoRespuesta(t.metadata),
-      "ID de contenido": t.metadata?.flow_id || "",
-    }));
-
-    const ws = XLSX.utils.json_to_sheet(rows, {
-      header: ["Fecha y hora", "País", "Número", "Rol", "Mensaje", "Canal", "Tipo de respuesta", "ID de contenido"],
-    });
-    ws["!cols"] = [{ wch: 18 }, { wch: 7 }, { wch: 16 }, { wch: 10 }, { wch: 80 }, { wch: 10 }, { wch: 34 }, { wch: 16 }];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Mensajes");
-    const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
+    const rows = all;
+    const periodo = months === 1 ? "Último mes" : `Últimos ${months} meses`;
+    const buf = await buildExcelBuffer(all, { periodo });
 
     audit(supabase, { user: req.adminUser.name, action: "descargar_excel_masivo", ip: clientIp(req), details: { meses: months, filas: rows.length } });
 
     const capped = all.length >= MAX;
     if (capped) res.setHeader("X-Export-Capped", "true");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    res.setHeader("Content-Disposition", `attachment; filename="mensajes_${months}meses.xlsx"`);
+    res.setHeader("Content-Disposition", `attachment; filename="mensajes_${req.adminUser.countries.includes("*") ? "TODOS" : req.adminUser.countries.join("-")}_${new Date().toISOString().slice(0, 10)}.xlsx"`);
     res.send(buf);
   });
 
