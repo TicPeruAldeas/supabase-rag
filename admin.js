@@ -571,6 +571,31 @@ module.exports = function createAdminRouter(supabase) {
     res.json({ entries: data });
   });
 
+  // Envía el Excel al webhook del escenario de Make «Carga de matriz» y espera su
+  // respuesta (Make lo reenvía a /ingest-excel y responde con el resultado).
+  async function viaMake({ buffer, countryCode, sync, dryRun }) {
+    if (!buffer || !buffer.length) return { ok: false, error: "No llegó ningún archivo." };
+    const form = new FormData();
+    form.append("country", String(countryCode || "").toUpperCase());
+    form.append("sync", sync ? "1" : "0");
+    form.append("dry_run", dryRun ? "1" : "0");
+    form.append("file", new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "matriz.xlsx");
+    let resp;
+    try {
+      // Clave del webhook de Make (encabezado x-make-apikey), para que nadie más pueda usarlo.
+      const headers = process.env.MAKE_MATRIX_WEBHOOK_KEY ? { "x-make-apikey": process.env.MAKE_MATRIX_WEBHOOK_KEY } : {};
+      resp = await fetch(process.env.MAKE_MATRIX_WEBHOOK_URL, { method: "POST", headers, body: form, signal: AbortSignal.timeout(170000) });
+    } catch (err) {
+      return { ok: false, error: "No se pudo conectar con Make: " + err.message };
+    }
+    const text = await resp.text();
+    try {
+      const j = JSON.parse(text);
+      if (j && typeof j === "object" && "ok" in j) return j;
+    } catch { /* respuesta no JSON */ }
+    return { ok: false, error: `Make respondió sin el resultado de la carga (HTTP ${resp.status}): ${text.slice(0, 200)}` };
+  }
+
   // ── Subir una matriz de conocimiento completa (solo administradores generales) ──
   // POST /admin/api/matrix?country=BR&sync=1&dry_run=1  (cuerpo: el .xlsx en binario)
   router.post("/api/matrix", express.raw({ type: () => true, limit: "15mb" }), async (req, res) => {
@@ -580,12 +605,12 @@ module.exports = function createAdminRouter(supabase) {
     const flag = (v) => ["1", "true"].includes(String(v || "").toLowerCase());
     const dryRun = flag(req.query.dry_run);
     try {
-      const result = await ingestMatrix(supabase, {
-        buffer: fileFromRequest(req),
-        countryCode: req.query.country,
-        sync: flag(req.query.sync),
-        dryRun,
-      });
+      const opts = { buffer: fileFromRequest(req), countryCode: req.query.country, sync: flag(req.query.sync), dryRun };
+      // Si está configurado el escenario de Make, el Excel pasa por Make (que lo
+      // envía a /ingest-excel y devuelve el resultado); si no, se carga directo.
+      const result = process.env.MAKE_MATRIX_WEBHOOK_URL
+        ? await viaMake(opts)
+        : await ingestMatrix(supabase, opts);
       if (!dryRun) {
         audit(supabase, {
           user: req.adminUser.name, action: "matriz_cargada", country: result.pais || String(req.query.country || ""),
