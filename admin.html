@@ -116,7 +116,7 @@
   <div class="app" id="app">
     <aside class="side">
       <div class="side-head">
-        <h1>💬 Aldeas · Conversaciones</h1>
+        <h1 id="panelTitle">💬 Aldeas · Conversaciones</h1>
         <button id="refresh" title="Actualizar">↻</button>
       </div>
       <div class="whoami" id="whoami"></div>
@@ -218,6 +218,14 @@
         const r=await fetch("/admin/api/me"); if(!r.ok) return;
         const j=await r.json();
         const scope=(j.countries||[]).includes("*") ? "Todos los países" : (j.countries||[]).join(", ");
+        // Usuario de un solo país: el título muestra la organización de ese país.
+        const NOMBRE_PAIS={PE:"Perú",CO:"Colombia",BR:"Brasil"};
+        const cs=(j.countries||[]).map(c=>String(c).toUpperCase());
+        if(cs.length===1 && NOMBRE_PAIS[cs[0]]){
+          const t="Aldeas Infantiles SOS "+NOMBRE_PAIS[cs[0]]+" - Conversaciones";
+          $("panelTitle").textContent="💬 "+t;
+          document.title=t;
+        }
         $("whoami").innerHTML="";
         const who=document.createElement("span"); who.className="who";
         const b=document.createElement("b"); b.textContent=j.user||"—";
