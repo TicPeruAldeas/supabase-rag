@@ -200,10 +200,29 @@ const XT_TOPICS_CLOSING = "Escríbelo con tus propias palabras, sin preocuparte 
 // PE usa los mismos textos que XT, con las 3 categorías de su matriz (V4, oct.
 // 2026) con sus mismos nombres; los ejemplos son solo lo que la matriz responde.
 const PE_TOPICS = [
-  "📄 *Regularización y documentación:* documentos, multas y trámites de tus hijos",
+  "📄 *Regularización migratoria y documentación:* documentos, multas y trámites de tus hijos",
   "🛡️ *Protección infantil y familiar:* violencia, abuso y separación familiar",
   "🤝 *Acceso a derechos:* trabajo, alimentación, salud, colegio y discapacidad",
 ].join("\n");
+
+// Textos de Perú enviados por la coordinación (dic. 2026): consentimiento,
+// saludo con los temas y despedida.
+const PE_AGENT = "Agente Perú Multipaís";
+const PE_SALUDO_TEMAS = `¡Hola! 😊 Soy el ${PE_AGENT} de Aldeas Infantiles SOS. Cuéntame qué necesitas. Puedo orientarte sobre:\n\n${PE_TOPICS}\n\n${XT_TOPICS_CLOSING}`;
+const PE_FAREWELL = `Gracias por comunicarte con el ${PE_AGENT}.\nRecuerda que no estás sola/o. Si necesitas más información o tienes alguna otra consulta, puedes volver a escribirnos.\n¡Te deseamos lo mejor a ti y a tu familia!`;
+const PE_TEXTS = {
+  consentText: (userName) => {
+    const saludo = userName ? `¡Hola, ${userName}! 😊` : "¡Hola! 😊";
+    return `${saludo} Qué gusto saludarte. Soy el ${PE_AGENT} de Aldeas Infantiles SOS Perú y estoy aquí para orientarte sobre tus derechos, acceso a servicios y trámites migratorios en el país, sea cual sea tu situación. Recuerda que todo lo que hablemos es totalmente confidencial.\n\nPresiona "Continuar" para empezar.`;
+  },
+  welcome: () => PE_SALUDO_TEMAS,
+  smallTalk: () => PE_SALUDO_TEMAS,
+  closing: () => PE_FAREWELL,
+  closingInFlow: () => PE_FAREWELL,
+  inactivityFarewell: () => PE_FAREWELL,
+  // A mitad de un paso a paso: la misma despedida, invitando a retomar.
+  inactivityFarewellSteps: () => `Gracias por comunicarte con el ${PE_AGENT}.\nCuando quieras seguir con los pasos, escríbeme *siguiente* y continuamos desde donde lo dejaste.\n¡Te deseamos lo mejor a ti y a tu familia!`,
+};
 
 // Textos del "Agente Perú Multipaís". Temas escritos a mano (con ejemplos), no
 // tomados de las categorías del Excel: si se agrega una categoría nueva, hay
@@ -313,6 +332,8 @@ const COUNTRY_STRINGS = {
     fallbackNoExcel: () => `Entiendo lo que necesitas 💙, pero sobre ese tema no tengo información por ahora.\n\nDonde sí puedo orientarte es en tus documentos, la protección de tus hijos y el acceso a salud, colegio, trabajo y alimentación. ¿Te ayudo con alguno de esos temas?`,
     // Se envía tras unos minutos sin respuesta de la persona (ver server.js).
     ...INACTIVITY_FAREWELL,
+    // Consentimiento, saludo y despedida propios de Perú (dic. 2026).
+    ...PE_TEXTS,
   },
   // BR (Producto 3): agente "Maria", en portugués. CO no cambia por ahora.
   BR: brazilAgentStrings(BR_TOPICS),

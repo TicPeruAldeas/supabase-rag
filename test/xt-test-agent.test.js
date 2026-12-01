@@ -168,9 +168,11 @@ test("PE: mismas funciones que XT, con los temas de su matriz", () => {
   assert.strictEqual(usesReexplain("PE"), true);
   assert.deepStrictEqual(rerankModelParams("PE"), rerankModelParams("XT"));
   assert.strictEqual(langDirective("PE").replace(/\d+ palabras/g, ""), langDirective("XT").replace(/\d+ palabras/g, "")); // solo cambia el largo
-  assert.match(strings("PE").consentText("Ana"), /^¡Hola, Ana! 👋 Bienvenido\/a 😊\. Soy el Agente Perú Multipaís de Aldeas Infantiles SOS\./);
+  assert.match(strings("PE").consentText("Ana"), /^¡Hola, Ana! 😊 Qué gusto saludarte\. Soy el Agente Perú Multipaís de Aldeas Infantiles SOS Perú /);
+  assert.match(strings("PE").consentText("Ana"), /totalmente confidencial\.\n\nPresiona "Continuar" para empezar\.$/);
   const welcome = strings("PE").welcome("Ana");
-  assert.match(welcome, /📄 \*Regularización y documentación:\* documentos, multas y trámites de tus hijos/);
+  assert.match(welcome, /^¡Hola! 😊 Soy el Agente Perú Multipaís de Aldeas Infantiles SOS\. Cuéntame qué necesitas\./);
+  assert.match(welcome, /📄 \*Regularización migratoria y documentación:\* documentos, multas y trámites de tus hijos/);
   assert.match(welcome, /🛡️ \*Protección infantil y familiar:\* violencia, abuso y separación familiar/);
   assert.match(welcome, /🤝 \*Acceso a derechos:\* trabajo, alimentación, salud, colegio y discapacidad/);
   assert.doesNotMatch(strings("PE").smallTalk("Org"), /crianza/); // la matriz no tiene una sección de crianza
@@ -185,12 +187,15 @@ test("PE: sin información no deriva a la organización y recuerda sus temas; XT
   assert.match(strings("XT").fallbackNoExcel("Org"), /canales oficiales de Org/);
 });
 
-test("PE tiene mensaje de despedida por inactividad", () => {
-  assert.match(strings("PE").inactivityFarewell(), /^Parece que ya no estás por aquí 😊\. Fue un gusto ayudarte\./);
+test("PE: despedida propia (agradece, inactividad y a mitad de pasos)", () => {
+  const f = "Gracias por comunicarte con el Agente Perú Multipaís.\nRecuerda que no estás sola/o. Si necesitas más información o tienes alguna otra consulta, puedes volver a escribirnos.\n¡Te deseamos lo mejor a ti y a tu familia!";
+  assert.equal(strings("PE").closing(), f);
+  assert.equal(strings("PE").closingInFlow(), f);
+  assert.equal(strings("PE").inactivityFarewell(), f);
   assert.match(strings("PE").inactivityFarewellSteps(), /escríbeme \*siguiente\* y continuamos/);
 });
 
-test("XT (agente de prueba) tiene la misma despedida por inactividad que PE", () => {
-  assert.equal(strings("XT").inactivityFarewell(), strings("PE").inactivityFarewell());
-  assert.equal(strings("XT").inactivityFarewellSteps(), strings("PE").inactivityFarewellSteps());
+test("XT (agente de prueba) conserva su despedida por inactividad", () => {
+  assert.match(strings("XT").inactivityFarewell(), /^Parece que ya no estás por aquí 😊\. Fue un gusto ayudarte\./);
+  assert.match(strings("XT").inactivityFarewellSteps(), /escríbeme \*siguiente\* y continuamos/);
 });
