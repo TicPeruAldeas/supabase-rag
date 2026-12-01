@@ -220,9 +220,10 @@
         const scope=(j.countries||[]).includes("*") ? "Todos los países" : (j.countries||[]).join(", ");
         // Usuario de un solo país: el título muestra la organización de ese país.
         const ORG_PAIS={PE:"Aldeas Infantiles SOS",CO:"Aldeas Infantiles SOS",BR:"Aldeias Infantis SOS"};
+        const CONV_PAIS={PE:"Conversaciones",CO:"Conversaciones",BR:"Conversas"};
         const cs=(j.countries||[]).map(c=>String(c).toUpperCase());
         if(cs.length===1 && ORG_PAIS[cs[0]]){
-          const t=ORG_PAIS[cs[0]]+" - "+cs[0];
+          const t=ORG_PAIS[cs[0]]+" - "+cs[0]+" · "+CONV_PAIS[cs[0]];
           $("panelTitle").textContent="💬 "+t;
           document.title=t;
         }
