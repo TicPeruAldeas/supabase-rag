@@ -220,8 +220,8 @@ const PE_TEXTS = {
   closing: () => PE_FAREWELL,
   closingInFlow: () => PE_FAREWELL,
   inactivityFarewell: () => PE_FAREWELL,
-  // A mitad de un paso a paso: la misma despedida, invitando a retomar.
-  inactivityFarewellSteps: () => `Gracias por comunicarte con el ${PE_AGENT}.\nCuando quieras seguir con los pasos, escríbeme *siguiente* y continuamos desde donde lo dejaste.\n¡Te deseamos lo mejor a ti y a tu familia!`,
+  // A mitad de un paso a paso: espera los mismos 10 minutos y cierra con la misma despedida.
+  inactivityFarewellSteps: () => PE_FAREWELL,
 };
 
 // Textos del "Agente Perú Multipaís". Temas escritos a mano (con ejemplos), no

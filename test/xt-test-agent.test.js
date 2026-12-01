@@ -192,7 +192,7 @@ test("PE: despedida propia (agradece, inactividad y a mitad de pasos)", () => {
   assert.equal(strings("PE").closing(), f);
   assert.equal(strings("PE").closingInFlow(), f);
   assert.equal(strings("PE").inactivityFarewell(), f);
-  assert.match(strings("PE").inactivityFarewellSteps(), /escríbeme \*siguiente\* y continuamos/);
+  assert.equal(strings("PE").inactivityFarewellSteps(), f);
 });
 
 test("XT (agente de prueba) conserva su despedida por inactividad", () => {
