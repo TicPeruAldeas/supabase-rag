@@ -233,4 +233,28 @@ function fileFromRequest(req) {
   return null;
 }
 
-module.exports = { ingestMatrix, parseMatrix, fileFromRequest };
+// Permiso temporal para que Make pueda reenviar el Excel sin guardar ninguna
+// clave: el panel firma (con INGEST_SECRET) el país, las opciones, el
+// vencimiento y la huella del archivo; /ingest-excel lo verifica. Sirve solo
+// para ESE archivo y vence a los pocos minutos.
+const crypto = require("crypto");
+const TOKEN_TTL_MS = 10 * 60 * 1000;
+function tokenPayload({ country, sync, dryRun, exp, buffer }) {
+  const hash = crypto.createHash("sha256").update(buffer).digest("hex");
+  return [String(country || "").toUpperCase(), sync ? "1" : "0", dryRun ? "1" : "0", String(exp), hash].join("|");
+}
+function signUpload(opts) {
+  const secret = String(process.env.INGEST_SECRET || "").trim();
+  return crypto.createHmac("sha256", secret).update(tokenPayload(opts)).digest("hex");
+}
+function verifyUpload({ token, ...opts }) {
+  const secret = String(process.env.INGEST_SECRET || "").trim();
+  const exp = Number(opts.exp);
+  if (!secret || !token || !Number.isFinite(exp)) return false;
+  const now = Date.now();
+  if (exp < now || exp > now + TOKEN_TTL_MS) return false;
+  const a = Buffer.from(String(token)), b = Buffer.from(signUpload(opts));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+module.exports = { ingestMatrix, parseMatrix, fileFromRequest, signUpload, verifyUpload, TOKEN_TTL_MS };

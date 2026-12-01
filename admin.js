@@ -4,7 +4,7 @@
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
-const { ingestMatrix, fileFromRequest } = require("./matrix-ingest");
+const { ingestMatrix, fileFromRequest, signUpload, TOKEN_TTL_MS } = require("./matrix-ingest");
 
 // Fecha legible en hora de Colombia/Perú (UTC-5). Si el entorno no soporta
 // zonas horarias, cae a los primeros 16 caracteres del ISO.
@@ -579,6 +579,10 @@ module.exports = function createAdminRouter(supabase) {
     form.append("country", String(countryCode || "").toUpperCase());
     form.append("sync", sync ? "1" : "0");
     form.append("dry_run", dryRun ? "1" : "0");
+    // Permiso temporal: Make lo reenvía al agente, así no guarda ninguna clave.
+    const exp = Date.now() + TOKEN_TTL_MS - 60000;
+    form.append("exp", String(exp));
+    form.append("token", signUpload({ country: countryCode, sync, dryRun, exp, buffer }));
     form.append("file", new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), "matriz.xlsx");
     let resp;
     try {

@@ -878,7 +878,7 @@ app.post("/ingest-row", async (req, res) => {
 // Cuerpo: el archivo .xlsx (binario o multipart/form-data). Autorización igual
 // que /ingest-row (Bearer INGEST_SECRET). sync=1 quita del agente las preguntas
 // que ya no están en el Excel; dry_run=1 solo muestra qué cambiaría.
-const { ingestMatrix, fileFromRequest } = require("./matrix-ingest");
+const { ingestMatrix, fileFromRequest, verifyUpload } = require("./matrix-ingest");
 // Clave de carga tolerante a lo que suele pasar al copiarla (Make, Railway):
 // acepta «Bearer <clave>» o solo «<clave>», e ignora espacios y saltos de línea.
 function ingestKeyOk(header) {
@@ -889,13 +889,18 @@ function ingestKeyOk(header) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 app.post("/ingest-excel", express.raw({ type: () => true, limit: "15mb" }), async (req, res) => {
-  if (!ingestKeyOk(req.headers["authorization"])) {
-    return res.status(401).json({ error: "No autorizado" });
+  const flag = (v) => ["1", "true", "si", "sí", "yes"].includes(String(v || "").toLowerCase());
+  const buffer = fileFromRequest(req);
+  const permitido = ingestKeyOk(req.headers["authorization"]) || (buffer && verifyUpload({
+    token: req.query.token, exp: req.query.exp, country: req.query.country,
+    sync: flag(req.query.sync), dryRun: flag(req.query.dry_run), buffer,
+  }));
+  if (!permitido) {
+    return res.status(401).json({ ok: false, error: "No autorizado" });
   }
   try {
-    const flag = (v) => ["1", "true", "si", "sí", "yes"].includes(String(v || "").toLowerCase());
     const result = await ingestMatrix(supabase, {
-      buffer: fileFromRequest(req),
+      buffer,
       countryCode: req.query.country,
       sync: flag(req.query.sync),
       dryRun: flag(req.query.dry_run),
