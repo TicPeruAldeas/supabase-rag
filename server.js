@@ -879,8 +879,17 @@ app.post("/ingest-row", async (req, res) => {
 // que /ingest-row (Bearer INGEST_SECRET). sync=1 quita del agente las preguntas
 // que ya no están en el Excel; dry_run=1 solo muestra qué cambiaría.
 const { ingestMatrix, fileFromRequest } = require("./matrix-ingest");
+// Clave de carga tolerante a lo que suele pasar al copiarla (Make, Railway):
+// acepta «Bearer <clave>» o solo «<clave>», e ignora espacios y saltos de línea.
+function ingestKeyOk(header) {
+  const secret = String(process.env.INGEST_SECRET || "").trim();
+  if (!secret) return false;
+  const got = String(header || "").trim().replace(/^bearer\s+/i, "").trim();
+  const a = Buffer.from(got), b = Buffer.from(secret);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 app.post("/ingest-excel", express.raw({ type: () => true, limit: "15mb" }), async (req, res) => {
-  if (req.headers["authorization"] !== `Bearer ${process.env.INGEST_SECRET}`) {
+  if (!ingestKeyOk(req.headers["authorization"])) {
     return res.status(401).json({ error: "No autorizado" });
   }
   try {
