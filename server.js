@@ -873,6 +873,31 @@ app.post("/ingest-row", async (req, res) => {
   }
 });
 
+// ── Cargar una matriz COMPLETA (Excel) — para Make ─────────────
+// POST /ingest-excel?country=BR&sync=1[&dry_run=1]
+// Cuerpo: el archivo .xlsx (binario o multipart/form-data). Autorización igual
+// que /ingest-row (Bearer INGEST_SECRET). sync=1 quita del agente las preguntas
+// que ya no están en el Excel; dry_run=1 solo muestra qué cambiaría.
+const { ingestMatrix, fileFromRequest } = require("./matrix-ingest");
+app.post("/ingest-excel", express.raw({ type: () => true, limit: "15mb" }), async (req, res) => {
+  if (req.headers["authorization"] !== `Bearer ${process.env.INGEST_SECRET}`) {
+    return res.status(401).json({ error: "No autorizado" });
+  }
+  try {
+    const flag = (v) => ["1", "true", "si", "sí", "yes"].includes(String(v || "").toLowerCase());
+    const result = await ingestMatrix(supabase, {
+      buffer: fileFromRequest(req),
+      countryCode: req.query.country,
+      sync: flag(req.query.sync),
+      dryRun: flag(req.query.dry_run),
+    });
+    res.status(result.ok ? 200 : 400).json(result);
+  } catch (err) {
+    console.error("❌ Error en /ingest-excel:", err.message);
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Servidor en puerto ${PORT}`);

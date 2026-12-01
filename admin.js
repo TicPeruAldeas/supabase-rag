@@ -4,6 +4,7 @@
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
+const { ingestMatrix, fileFromRequest } = require("./matrix-ingest");
 
 // Fecha legible en hora de Colombia/Perú (UTC-5). Si el entorno no soporta
 // zonas horarias, cae a los primeros 16 caracteres del ISO.
@@ -568,6 +569,34 @@ module.exports = function createAdminRouter(supabase) {
       .limit(500);
     if (error) return res.status(503).json({ error: "Bitácora no disponible: falta la tabla admin_audit", detail: error.message });
     res.json({ entries: data });
+  });
+
+  // ── Subir una matriz de conocimiento completa (solo administradores generales) ──
+  // POST /admin/api/matrix?country=BR&sync=1&dry_run=1  (cuerpo: el .xlsx en binario)
+  router.post("/api/matrix", express.raw({ type: () => true, limit: "15mb" }), async (req, res) => {
+    if (!req.adminUser.countries.includes("*")) {
+      return res.status(403).json({ ok: false, error: "Solo los administradores generales pueden subir matrices" });
+    }
+    const flag = (v) => ["1", "true"].includes(String(v || "").toLowerCase());
+    const dryRun = flag(req.query.dry_run);
+    try {
+      const result = await ingestMatrix(supabase, {
+        buffer: fileFromRequest(req),
+        countryCode: req.query.country,
+        sync: flag(req.query.sync),
+        dryRun,
+      });
+      if (!dryRun) {
+        audit(supabase, {
+          user: req.adminUser.name, action: "matriz_cargada", country: result.pais || String(req.query.country || ""),
+          ip: clientIp(req),
+          details: { ok: result.ok, pestana: result.pestana, nuevas: result.nuevas?.length, actualizadas: result.actualizadas?.length, quitadas: result.quitadas?.length, error: result.error },
+        });
+      }
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
   });
 
   // ── Exportar el hilo completo a Excel ──

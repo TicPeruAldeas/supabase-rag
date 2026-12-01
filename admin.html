@@ -107,6 +107,13 @@
     .ghost { background:#fff; border:1px solid var(--line); border-radius:8px; padding:10px 16px; cursor:pointer; font-size:14px; }
     .newu { margin-top:20px; border-top:1px solid var(--line); padding-top:16px; }
     .hint { font-size:12px; color:var(--muted); margin-top:8px; }
+    /* Subir matriz */
+    .mxsel { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:14px; background:#fff; }
+    .mxchk { display:flex; gap:8px; align-items:flex-start; font-size:13px; }
+    .mxres { border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:12px 0; font-size:13px; line-height:1.5; }
+    .mxres ul { margin:6px 0 0; padding-left:18px; }
+    .mxres .warn { color:#a3261b; }
+    .mxbtns { display:flex; gap:8px; flex-wrap:wrap; }
     .msg { padding:9px 12px; border-radius:8px; font-size:13px; margin-bottom:12px; display:none; }
     .msg.ok { background:#e4f5ea; color:#1b7a43; display:block; }
     .msg.bad { background:#fdecea; color:#a3261b; display:block; }
@@ -139,6 +146,42 @@
       </div>
       <div class="messages" id="messages"><div class="empty">Selecciona una persona para ver la conversación.</div></div>
     </main>
+  </div>
+
+  <div class="modal" id="modalMx">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Subir matriz de conocimiento</h2>
+        <button id="mxClose" title="Cerrar">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="msg" id="mxMsg"></div>
+        <div class="field">
+          <label for="mxCountry">Agente (país)</label>
+          <select id="mxCountry" class="mxsel">
+            <option value="">— Elige el país —</option>
+            <option value="PE">Perú (PE)</option>
+            <option value="CO">Colombia (CO)</option>
+            <option value="BR">Brasil (BR)</option>
+            <option value="XT">Agente de prueba (XT)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="mxFile">Archivo Excel de la matriz (.xlsx)</label>
+          <input type="file" id="mxFile" accept=".xlsx" />
+          <div class="hint">Se carga la <b>primera pestaña</b> del Excel: deja la versión vigente como primera pestaña.</div>
+        </div>
+        <div class="field">
+          <label class="mxchk"><input type="checkbox" id="mxSync" checked />
+            <span>Quitar del agente las preguntas que ya no están en el Excel (el agente queda igual a la matriz).</span></label>
+        </div>
+        <div class="mxbtns">
+          <button class="primary" id="mxPreview">1. Revisar cambios</button>
+          <button class="primary" id="mxApply" disabled>2. Cargar al agente</button>
+        </div>
+        <div id="mxRes"></div>
+      </div>
+    </div>
   </div>
 
   <div class="modal" id="modal">
@@ -239,6 +282,10 @@
           gu.style.marginLeft="auto";
           gu.onclick=(e)=>{ e.preventDefault(); openUsers(); };
           $("whoami").append(gu);
+          const mx=document.createElement("a"); mx.className="out"; mx.href="#"; mx.textContent="⤒ Matriz";
+          mx.style.marginLeft="12px";
+          mx.onclick=(e)=>{ e.preventDefault(); openMatrix(); };
+          $("whoami").append(mx);
         }
         const out=document.createElement("a"); out.className="out"; out.href="/admin/logout"; out.textContent="Salir";
         if((j.countries||[]).includes("*")) out.style.marginLeft="12px";
@@ -372,6 +419,62 @@
         }
       }catch(e){ cont.innerHTML='<div class="uempty">'+e.message+'</div>'; }
     }
+
+    // ── Subir matriz de conocimiento (solo administradores generales) ──
+    let mxPrevista=null;
+    function mxMsg(text, ok){ const m=$("mxMsg"); m.textContent=text||""; m.className="msg"+(text?(ok?" ok":" bad"):""); }
+    function mxReset(){ mxPrevista=null; $("mxApply").disabled=true; $("mxRes").innerHTML=""; mxMsg(""); }
+    function openMatrix(){ mxReset(); $("mxCountry").value=""; $("mxFile").value=""; $("modalMx").classList.add("open"); }
+    $("mxClose").addEventListener("click", ()=>$("modalMx").classList.remove("open"));
+    $("modalMx").addEventListener("click", (e)=>{ if(e.target===$("modalMx")) $("modalMx").classList.remove("open"); });
+    ["mxCountry","mxFile","mxSync"].forEach(id=>$(id).addEventListener("change", mxReset));
+    function mxLista(titulo, ids, clase){
+      if(!ids||!ids.length) return "";
+      const max=30, vis=ids.slice(0,max).map(i=>"<li>"+esc(i)+"</li>").join("");
+      return '<div class="'+(clase||"")+'"><b>'+esc(titulo)+" ("+ids.length+")</b><ul>"+vis+(ids.length>max?"<li>… y "+(ids.length-max)+" más</li>":"")+"</ul></div>";
+    }
+    function esc(t){ return String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+    async function mxEnviar(dry){
+      const pais=$("mxCountry").value, f=$("mxFile").files[0];
+      if(!pais) return mxMsg("Elige el país del agente.");
+      if(!f) return mxMsg("Elige el archivo Excel de la matriz.");
+      const sync=$("mxSync").checked?1:0;
+      const url="/admin/api/matrix?country="+encodeURIComponent(pais)+"&sync="+sync+(dry?"&dry_run=1":"");
+      $("mxPreview").disabled=true; $("mxApply").disabled=true;
+      mxMsg(dry?"Revisando el Excel…":"Cargando la matriz al agente…", true);
+      try{
+        const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:await f.arrayBuffer()});
+        const j=await r.json().catch(()=>({ok:false,error:"Respuesta no válida del servidor"}));
+        let h="";
+        if(j.pestana) h+="<div>Pestaña leída: <b>"+esc(j.pestana)+"</b> · "+(j.total||0)+" preguntas en el Excel</div>";
+        if(j.ok){
+          h+="<div>Nuevas: <b>"+j.nuevas.length+"</b> · Actualizadas: <b>"+j.actualizadas.length+"</b> · Sin cambios: <b>"+j.sinCambios+"</b>"
+            +(sync?" · Se quitan: <b>"+j.quitar.length+"</b>":"")+"</div>";
+          h+=mxLista("Nuevas", j.nuevas)+mxLista("Actualizadas", j.actualizadas);
+          if(sync) h+=mxLista("Se quitan del agente (ya no están en el Excel)", j.quitar, "warn");
+          else if(j.noEstanEnExcel && j.noEstanEnExcel.length) h+=mxLista("Están en el agente pero no en el Excel (se mantienen)", j.noEstanEnExcel);
+        }
+        h+=mxLista("Revisar", j.problemas, "warn");
+        $("mxRes").innerHTML=h?'<div class="mxres">'+h+"</div>":"";
+        if(!j.ok){ mxMsg(j.error||"No se pudo procesar el Excel."); return; }
+        if(dry){
+          const cambios=j.nuevas.length+j.actualizadas.length+(sync?j.quitar.length:0);
+          mxPrevista={pais,f,sync};
+          $("mxApply").disabled=cambios===0;
+          mxMsg(cambios?"Revisa los cambios y pulsa «2. Cargar al agente».":"El agente ya está igual a este Excel; no hay nada que cargar.", true);
+        }else{
+          mxPrevista=null;
+          mxMsg("Listo: matriz de "+j.pais+" cargada"+(j.pasosEnProceso?". Los pasos de "+j.pasosEnProceso+" respuestas paso a paso terminan de procesarse en unos minutos.":"."), true);
+        }
+      }catch(e){ mxMsg("Error: "+e.message); }
+      finally{ $("mxPreview").disabled=false; }
+    }
+    $("mxPreview").addEventListener("click", ()=>mxEnviar(true));
+    $("mxApply").addEventListener("click", ()=>{
+      if(!mxPrevista) return mxMsg("Primero revisa los cambios.");
+      if(!confirm("¿Cargar esta matriz al agente de "+mxPrevista.pais+"? Las familias verán los cambios de inmediato.")) return;
+      mxEnviar(false);
+    });
 
     let selectorNuevo=null;
     async function openUsers(){
