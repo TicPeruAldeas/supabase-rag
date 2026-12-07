@@ -292,8 +292,8 @@ function brazilAgentStrings(topics) {
     // Opción 4 (solo informativa): sin contacto, no deriva a la organización.
     // Sin ofrecer contactos que no tiene (caso Manaus, 03/12: «Sim» repetido sin
     // recibir nada): orienta de una vez dónde buscar.
-    contactFallback: () => `Obrigada por compartilhar. Por enquanto não tenho um contato específico para isso por aqui.\n\nVocê pode buscar na internet o nome da instituição junto com o nome da sua cidade (por exemplo, "Defensoria Pública Manaus") ou ir ao *CRAS* mais próximo, onde também podem te orientar.`,
-    contactNotFound: () => `Não tenho esse contato por aqui. Você pode buscar na internet o nome da instituição junto com o nome da sua cidade (por exemplo, "Defensoria Pública Manaus") ou ir ao *CRAS* mais próximo, onde também podem te orientar.`,
+    contactFallback: () => `Obrigada por compartilhar. Por enquanto não tenho um contato específico para isso por aqui.\n\nBusque na internet o nome da instituição e da sua cidade (ex.: "Defensoria Pública Manaus") ou vá ao *CRAS* mais próximo.`,
+    contactNotFound: () => `Não tenho esse contato por aqui. Busque na internet o nome da instituição e da sua cidade (ex.: "Defensoria Pública Manaus") ou vá ao *CRAS* mais próximo.`,
     clarificationDefault: () => `Sobre qual tema posso te orientar: seus documentos, a proteção dos seus filhos ou o acesso a saúde, escola, benefícios, trabalho e justiça?`,
     closing: () => BR_FAREWELL,
     closingInFlow: () => BR_FAREWELL,
@@ -346,8 +346,8 @@ const COUNTRY_STRINGS = {
     fallbackNoExcel: () => `Entiendo lo que necesitas 💙, pero sobre ese tema no tengo información por ahora.\n\nDonde sí puedo orientarte es en tus documentos, la protección de tus hijos, el acceso a salud y colegio, y el trabajo. ¿Te ayudo con alguno de esos temas?`,
     // Contactos: tampoco deriva a la organización.
     // Sin ofrecer contactos que no tiene: orienta de una vez dónde buscar.
-    contactFallback: () => `Gracias por contarme. Por ahora no tengo un contacto específico para eso por aquí.\n\nPuedes buscar en internet el nombre de la entidad junto con el de tu ciudad (por ejemplo, "Defensoría del Pueblo Cúcuta") o acercarte a la *Personería* de tu municipio, donde también pueden orientarte.`,
-    contactNotFound: () => `No tengo ese contacto por aquí. Puedes buscar en internet el nombre de la entidad junto con el de tu ciudad (por ejemplo, "Defensoría del Pueblo Cúcuta") o acercarte a la *Personería* de tu municipio, donde también pueden orientarte.`,
+    contactFallback: () => `Gracias por contarme. Por ahora no tengo un contacto específico para eso por aquí.\n\nBúscalo en internet con el nombre de la entidad y tu ciudad (ej.: "Defensoría del Pueblo Cúcuta") o acércate a la *Personería* de tu municipio.`,
+    contactNotFound: () => `No tengo ese contacto por aquí. Búscalo en internet con el nombre de la entidad y tu ciudad (ej.: "Defensoría del Pueblo Cúcuta") o acércate a la *Personería* de tu municipio.`,
     clarificationDefault: () => `¿Sobre qué tema te puedo orientar: tus documentos, la protección de tus hijos, salud y colegio, o trabajo?`,
     ...INACTIVITY_FAREWELL,
   },
