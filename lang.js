@@ -208,12 +208,12 @@ const PE_TOPICS = [
 // Textos de Perú enviados por la coordinación (dic. 2026): consentimiento,
 // saludo con los temas y despedida.
 const PE_AGENT = "Agente Perú Multipaís";
-const PE_SALUDO_TEMAS = `¡Hola! 😊 Soy el ${PE_AGENT} de Aldeas Infantiles SOS. Cuéntame qué necesitas. Puedo orientarte sobre:\n\n${PE_TOPICS}\n\n${XT_TOPICS_CLOSING}`;
-const PE_FAREWELL = `Gracias por comunicarte con el ${PE_AGENT}.\nRecuerda que no estás sola/o. Si necesitas más información o tienes alguna otra consulta, puedes volver a escribirnos.\n¡Te deseamos lo mejor a ti y a tu familia!`;
+const PE_SALUDO_TEMAS = `¡Hola! 😊 Soy Alba, el ${PE_AGENT} de Aldeas Infantiles SOS. Cuéntame qué necesitas. Puedo orientarte sobre:\n\n${PE_TOPICS}\n\n${XT_TOPICS_CLOSING}`;
+const PE_FAREWELL = `Gracias por comunicarte con Alba, el ${PE_AGENT}.\nRecuerda que no estás sola/o. Si necesitas más información o tienes alguna otra consulta, puedes volver a escribirnos.\n¡Te deseamos lo mejor a ti y a tu familia!`;
 const PE_TEXTS = {
   consentText: (userName) => {
     const saludo = userName ? `¡Hola, ${userName}! 😊` : "¡Hola! 😊";
-    return `${saludo} Qué gusto saludarte. Soy el ${PE_AGENT} de Aldeas Infantiles SOS Perú y estoy aquí para orientarte sobre tus derechos, acceso a servicios y trámites migratorios en el país, sea cual sea tu situación. Recuerda que todo lo que hablemos es totalmente confidencial.\n\nPresiona "Continuar" para empezar.`;
+    return `${saludo} Qué gusto saludarte. Soy Alba, el ${PE_AGENT} de Aldeas Infantiles SOS Perú y estoy aquí para orientarte sobre tus derechos, acceso a servicios y trámites migratorios en el país, sea cual sea tu situación. Recuerda que todo lo que hablemos es totalmente confidencial.\n\nPresiona "Continuar" para empezar.`;
   },
   welcome: () => PE_SALUDO_TEMAS,
   smallTalk: () => PE_SALUDO_TEMAS,
@@ -253,10 +253,10 @@ const CO_TOPICS = [
 ].join("\n");
 
 // Agente de Colombia: igual que el agente de prueba (XT), presentándose como
-// "asistente virtual de Aldeas Infantiles SOS - Colombia".
+// "Alba, el Agente Colombia Multipaís".
 function colombiaAgentStrings(topics) {
   const base = peruAgentStrings(topics);
-  const quien = "el asistente virtual de Aldeas Infantiles SOS - Colombia";
+  const quien = "Alba, el Agente Colombia Multipaís de Aldeas Infantiles SOS - Colombia";
   return {
     ...base,
     consentText: (userName) => {

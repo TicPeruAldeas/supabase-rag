@@ -41,10 +41,10 @@ test("BR: el idioma va al final del prompt, después del formato", () => {
   assert.match(d, /"Passo 1 de 3:"/);
 });
 
-test("CO: igual que el agente de prueba, en español, sin textos de Maria", () => {
+test("CO: igual que el agente de prueba, en español, sin textos de Brasil", () => {
   const s = strings("CO");
   assert.doesNotMatch(langDirective("CO"), /português/);
-  assert.doesNotMatch(s.consentText("Ana"), /Maria/);
+  assert.doesNotMatch(s.consentText("Ana"), /Aldeias|Obrigad/);
   assert.strictEqual(s.consentButtonTitle(), "Continuar");
   for (const cat of ["Regularización y documentación", "Protección infantil y familiar", "Acceso a derechos", "Empleabilidad y permanencia"]) {
     assert.ok(s.welcome("Ana").includes(`*${cat}:*`), cat);
