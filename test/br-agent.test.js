@@ -84,3 +84,9 @@ test("CO y BR no derivan a los canales de la organización; PE sí", () => {
   assert.match(strings("PE").contactNotFound(org), /canales oficiales/);
   assert.doesNotMatch(langDirective("PE"), /SIN DERIVAR/);
 });
+
+test("respuestas cortas («Sim», «Não», «Manaus») no usan el cache; preguntas completas sí", () => {
+  const { isCacheableQuestion } = require("../rag-service");
+  for (const q of ["Sim", "Não", "sim, obrigada", "Manaus", "Escola", "ok"]) assert.strictEqual(isCacheableQuestion(q), false, q);
+  for (const q of ["O que preciso de documentos para viver no Brasil", "Onde posso buscar ajuda"]) assert.strictEqual(isCacheableQuestion(q), true, q);
+});

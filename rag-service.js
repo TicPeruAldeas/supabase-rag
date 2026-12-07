@@ -754,6 +754,15 @@ function normalizeMessageText(text) {
   return String(text || "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+// Respuestas cortas («sim», «não», «ok», «Manaus») dependen de lo que el agente
+// acaba de preguntar: la misma palabra puede responder a temas distintos en la
+// misma conversación. No se cachean ni se sirven desde cache (caso BR 30/11:
+// un «Sim» sobre violencia devolvió la respuesta guardada de un «Sim» anterior
+// sobre documentos).
+function isCacheableQuestion(question) {
+  return String(question || "").trim().split(/\s+/).filter(Boolean).length >= 4;
+}
+
 async function getRecentHistory(userId, countryCode, limit = 10, excludeLatestUserText = null) {
   const { data, error } = await supabase
     .from("conversations")
@@ -2362,7 +2371,7 @@ async function askAI(userId, countryCode, question, options = {}) {
         // 4. CACHE (por usuario — la respuesta puede contener datos personales).
         //    Solo para consultas autónomas: un seguimiento depende del contexto
         //    y no debe servirse desde cache.
-        if (!analysis || analysis.intent === "new_topic") {
+        if ((!analysis || analysis.intent === "new_topic") && isCacheableQuestion(question)) {
           const cached = getCached(countryCode, userId, question);
           if (cached) {
             traceMetrics.cache_hit = 1;
@@ -2501,7 +2510,7 @@ async function askAI(userId, countryCode, question, options = {}) {
             // no devolver la respuesta previa que aún pedía la ciudad.
             await upsertState(userId, countryCode, flow.flow_id, `followup_location:${normalizedType}`, 0, 0);
             traceMetrics.awaiting_location_followup = 1;
-          } else if (!isFollowup) {
+          } else if (!isFollowup && isCacheableQuestion(question)) {
             // Se cachea la respuesta BASE (sin link) + la fuente por separado.
             // Un seguimiento no se cachea: su respuesta depende del contexto.
             setCached(countryCode, userId, question, response, getSourceLink(flow.flow_id));
@@ -2543,6 +2552,7 @@ module.exports = {
   usesReexplain,
   rerankModelParams,
   canSkipRerank,
+  isCacheableQuestion,
   isConfusionMessage,
   confusionLevel,
   datosContainAllTokens,
