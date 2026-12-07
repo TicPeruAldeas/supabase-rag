@@ -98,7 +98,7 @@ IDIOMA DE RESPUESTA (OBLIGATORIO): Responde en el MISMO idioma del ÚLTIMO mensa
 const NO_ORG_DERIVATION_COUNTRIES = new Set(["CO", "BR"]);
 const NO_ORG_DERIVATION_DIRECTIVE = `
 
-SIN DERIVAR A LA ORGANIZACIÓN (OBLIGATORIO; reemplaza cualquier indicación anterior de remitir a los "canales oficiales" de la organización o a su sede): no recomiendes comunicarse con la organización ni con sus canales oficiales. Si no tienes la información o el contacto que pide, dilo con calidez y ofrece ayudar con lo que sí cubres. Los contactos de instituciones que aparezcan en la fuente sí puedes darlos.`;
+SIN DERIVAR A LA ORGANIZACIÓN (OBLIGATORIO; reemplaza cualquier indicación anterior de remitir a los "canales oficiales" de la organización o a su sede): no recomiendes comunicarse con la organización ni con sus canales oficiales. Si no tienes la información o el contacto que pide, dilo con calidez y ofrece ayudar con lo que sí cubres. Nunca ofrezcas pasar contactos, direcciones o datos que no estén en la fuente (no preguntes "¿quieres que te pase los contactos?" si no los tienes): en su lugar, di en la misma respuesta dónde puede buscarlos, por ejemplo en internet con el nombre de la institución y de su ciudad. Los contactos de instituciones que aparezcan en la fuente sí puedes darlos.`;
 
 // Países donde, al resumir, el agente conserva los nombres de lugares e
 // instituciones tal como están en la fuente (BR: no presentar el PITRIG como
@@ -290,8 +290,10 @@ function brazilAgentStrings(topics) {
     smallTalk: () => `Olá! Sou a Maria, assistente virtual da Aldeias Infantis SOS - Brasil. 🧸 Posso te ajudar com estes temas:\n\n${topics}\n\nQual a sua pergunta?`,
     fallbackNoExcel: () => `Entendo o que você precisa 💙, mas sobre esse assunto ainda não tenho informação.\n\nPosso te orientar sobre seus documentos, a proteção dos seus filhos e o acesso a saúde, escola, benefícios, trabalho e justiça. Quer que eu te ajude com algum desses temas?`,
     // Opción 4 (solo informativa): sin contacto, no deriva a la organización.
-    contactFallback: () => `Obrigada por compartilhar. Por enquanto não tenho um contato específico para isso por aqui.\n\nSe quiser, posso te orientar com as informações e os contatos das instituições públicas que tenho sobre o seu tema.`,
-    contactNotFound: () => `Não tenho esse contato por aqui. Se quiser, posso te passar os contatos das instituições públicas que tenho sobre o seu tema.`,
+    // Sin ofrecer contactos que no tiene (caso Manaus, 03/12: «Sim» repetido sin
+    // recibir nada): orienta de una vez dónde buscar.
+    contactFallback: () => `Obrigada por compartilhar. Por enquanto não tenho um contato específico para isso por aqui.\n\nVocê pode buscar na internet o nome da instituição junto com o nome da sua cidade (por exemplo, "Defensoria Pública Manaus") ou ir ao *CRAS* mais próximo, onde também podem te orientar.`,
+    contactNotFound: () => `Não tenho esse contato por aqui. Você pode buscar na internet o nome da instituição junto com o nome da sua cidade (por exemplo, "Defensoria Pública Manaus") ou ir ao *CRAS* mais próximo, onde também podem te orientar.`,
     clarificationDefault: () => `Sobre qual tema posso te orientar: seus documentos, a proteção dos seus filhos ou o acesso a saúde, escola, benefícios, trabalho e justiça?`,
     closing: () => BR_FAREWELL,
     closingInFlow: () => BR_FAREWELL,
@@ -343,8 +345,9 @@ const COUNTRY_STRINGS = {
     ...colombiaAgentStrings(CO_TOPICS),
     fallbackNoExcel: () => `Entiendo lo que necesitas 💙, pero sobre ese tema no tengo información por ahora.\n\nDonde sí puedo orientarte es en tus documentos, la protección de tus hijos, el acceso a salud y colegio, y el trabajo. ¿Te ayudo con alguno de esos temas?`,
     // Contactos: tampoco deriva a la organización.
-    contactFallback: () => `Gracias por contarme. Por ahora no tengo un contacto específico para eso por aquí.\n\nSi quieres, puedo orientarte con la información y los contactos de las instituciones que sí tengo sobre tu tema.`,
-    contactNotFound: () => `No tengo ese contacto por aquí. Si quieres, puedo darte los contactos de las instituciones que sí tengo sobre tu tema.`,
+    // Sin ofrecer contactos que no tiene: orienta de una vez dónde buscar.
+    contactFallback: () => `Gracias por contarme. Por ahora no tengo un contacto específico para eso por aquí.\n\nPuedes buscar en internet el nombre de la entidad junto con el de tu ciudad (por ejemplo, "Defensoría del Pueblo Cúcuta") o acercarte a la *Personería* de tu municipio, donde también pueden orientarte.`,
+    contactNotFound: () => `No tengo ese contacto por aquí. Puedes buscar en internet el nombre de la entidad junto con el de tu ciudad (por ejemplo, "Defensoría del Pueblo Cúcuta") o acercarte a la *Personería* de tu municipio, donde también pueden orientarte.`,
     clarificationDefault: () => `¿Sobre qué tema te puedo orientar: tus documentos, la protección de tus hijos, salud y colegio, o trabajo?`,
     ...INACTIVITY_FAREWELL,
   },

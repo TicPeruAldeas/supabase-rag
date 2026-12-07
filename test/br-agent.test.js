@@ -90,3 +90,13 @@ test("respuestas cortas («Sim», «Não», «Manaus») no usan el cache; pregun
   for (const q of ["Sim", "Não", "sim, obrigada", "Manaus", "Escola", "ok"]) assert.strictEqual(isCacheableQuestion(q), false, q);
   for (const q of ["O que preciso de documentos para viver no Brasil", "Onde posso buscar ajuda"]) assert.strictEqual(isCacheableQuestion(q), true, q);
 });
+
+test("BR y CO: sin el contacto no ofrecen contactos que no tienen; orientan dónde buscar", () => {
+  for (const [cc, lugar] of [["BR", /\*CRAS\*/], ["CO", /\*Personería\*/]]) {
+    for (const k of ["contactFallback", "contactNotFound"]) {
+      const t = strings(cc)[k]("Org");
+      assert.doesNotMatch(t, /Se quiser, posso|Si quieres, puedo/, cc + " " + k);
+      assert.match(t, lugar, cc + " " + k);
+    }
+  }
+});
