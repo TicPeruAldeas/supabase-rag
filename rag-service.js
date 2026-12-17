@@ -4,7 +4,7 @@ const { createClient } = require("@supabase/supabase-js");
 const OpenAI = require("openai").default;
 const Anthropic = require("@anthropic-ai/sdk");
 const { getCached, setCached } = require("./cache");
-const { langDirective, strings, analysisSystem, usesRichFormat, getLang, usesExactNames } = require("./lang");
+const { langDirective, strings, analysisSystem, usesRichFormat, getLang, usesExactNames, usesIntroFirst } = require("./lang");
 
 // Mapa flow_id → URL de la fuente (generado del Excel por ingest-excel.js).
 // Se cita la fuente solo la PRIMERA vez que se toca un tema; mientras el tema
@@ -1142,7 +1142,7 @@ ${candidateText}`,
 // Columna "Datos" (contactos complementarios): viaja dentro de `answer` bajo una
 // sección etiquetada; ver datos-text.js.
 const { splitDatos, mergeDatos, DATOS_HEADER } = require("./datos-text");
-const { phasePositions, stepLabel, phaseTitle } = require("./step-parser");
+const { phasePositions, stepLabel, phaseTitle, introBeforeSteps, stepsWithoutIntro } = require("./step-parser");
 
 // Fases del proceso a partir de los pasos tal como vienen de la base o ya
 // normalizados ({number, detail}).
@@ -1275,6 +1275,56 @@ async function findFlowByDatosKeyword(countryCode, text) {
 // Presentar un paso con LLM.
 // Presentacion inicial: lista pasos breves y desarrolla solo el paso actual.
 // Presentaciones siguientes o detalle: indicar "Paso N:" explicitamente.
+// Introducción de un paso a paso que se envía antes de empezar ("" si no aplica).
+// Mientras la persona no pide los pasos, el estado queda en el paso 0.
+function stepsIntro(countryCode, answer) {
+  return usesIntroFirst(countryCode) ? introBeforeSteps(splitDatos(answer).respuesta) : "";
+}
+
+async function presentStepsIntroWithLLM(intro, { question, history, orgName, countryCode, datos }) {
+  return startActiveObservation("claude-steps-intro", async (obs) => {
+    obs.update({ input: { question } });
+    const systemText = `Organización: ${orgName}. País: ${countryCode}.
+Eres un asistente de WhatsApp. La persona preguntó por un trámite. Antes de explicar los pasos, cuéntale las opciones que tiene.
+
+INTRODUCCIÓN DEL TRÁMITE (fuente Excel):
+${intro}
+
+DATOS DE CONTACTO del trámite:
+${datos || "(ninguno)"}`;
+    // Va al final, después del formato por país: aquí sí se usan viñetas y enlace.
+    const format = `
+
+FORMATO DE ESTE MENSAJE (OBLIGATORIO; prevalece sobre las indicaciones anteriores de formato, viñetas y enlaces):
+1. Una frase corta que responda la pregunta y anuncie las opciones (por ejemplo, "Você pode pedir refúgio de duas formas:").
+2. Una viñeta "• " por opción, con su nombre en *negrita*, y todos los lugares, ciudades y sistemas que menciona la introducción para esa opción.
+3. Si en DATOS DE CONTACTO está el enlace del sistema o sitio que la introducción nombra, ponlo completo y exacto en la línea siguiente a esa opción. No pongas los demás enlaces: se dan en su paso.
+4. Termina con UNA pregunta que ofrezca el paso a paso para la opción que, según la introducción, tiene los pasos (por ejemplo, "Quer que eu te explique o passo a passo para fazer pela internet?").
+- No expliques ningún paso, no escribas "Passo 1" y no agregues nada que no esté en la introducción.`;
+    const guardSource = mergeDatos(intro, datos);
+    const msg = await anthropic.messages.create({
+      model: CLAUDE_MODEL,
+      max_tokens: 400,
+      system: [
+        { type: "text", text: STATIC_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+        { type: "text", text: systemText + langDirective(countryCode) + format },
+      ],
+      messages: [...history, { role: "user", content: `La pregunta de la persona fue: "${question}"` }],
+    });
+    const raw = msg.content[0]?.text || intro;
+    const offender = findUnsupportedContact(raw, guardSource);
+    const resp = guardGroundedContactInfo(raw, guardSource, orgName, countryCode, offender);
+    obs.update({
+      output: resp,
+      model: CLAUDE_MODEL,
+      metadata: { guardrail_contact_blocked: offender !== null, stop_reason: msg.stop_reason },
+      usageDetails: anthropicUsageDetails(msg.usage),
+      costDetails: anthropicCostDetails(msg.usage),
+    });
+    return resp;
+  }, { asType: "generation" });
+}
+
 async function presentStepWithLLM(stepContent, { isDetail, isLastStep, question, history, orgName, countryCode, allSteps, currentStepNumber, datos }) {
   return startActiveObservation("claude-step-response", async (obs) => {
     obs.update({ input: { isDetail, isLastStep, currentStepNumber } });
@@ -1520,11 +1570,16 @@ async function handlePasoAPaso(userId, countryCode, question, state) {
     // Datos de contacto del flow (columna "Datos"), complementarios a los pasos.
     const datos = splitDatos(flowRow?.answer).datos;
 
-    const allSteps = stepsResult.data || [];
+    const intro = stepsIntro(countryCode, flowRow?.answer);
+    const allSteps = stepsWithoutIntro(stepsResult.data || [], intro);
+    // Paso 0: ya se enviaron las opciones del trámite y falta que pida los pasos.
+    const atIntro = state.current_step === 0 && !!intro;
     const lastStepNumber = allSteps.length
       ? Math.max(...allSteps.map(s => s.step_number))
       : state.total_steps;
-    const currentStep = allSteps.find(s => s.step_number === state.current_step);
+    const currentStep = atIntro
+      ? { step_number: 0, step_summary: intro, step_detail: intro }
+      : allSteps.find(s => s.step_number === state.current_step);
     const nextStep = allSteps.find(s => s.step_number === state.current_step + 1);
     const followingStep = nextStep || allSteps.find(s => s.step_number > state.current_step);
     const isLastStep = state.current_step >= lastStepNumber;
@@ -1601,12 +1656,17 @@ async function handlePasoAPaso(userId, countryCode, question, state) {
     }
 
     const systemContext = `Organización: ${orgName}. País: ${countryCode}.
-Estás orientando al usuario en un proceso de ${state.total_steps} pasos por WhatsApp. Va en el paso ${state.current_step}.
+Estás orientando al usuario en un proceso de ${state.total_steps} pasos por WhatsApp. ${atIntro
+  ? `Todavía NO ha empezado los pasos: ya le contaste las opciones del trámite y le ofreciste el paso a paso.
+- Si elige la opción que tiene los pasos, o acepta verlos → muestra el Paso 1 (accion: "siguiente").
+- Si elige otra opción, responde solo con lo que dice la introducción sobre ella; si pide algo que no está (dirección, horario, pasos), dile que no lo tienes y ofrece el paso a paso disponible (accion: "detalle").
+- Si repite su pregunta, vuelve a contarle todas las opciones (accion: "detalle").`
+  : `Va en el paso ${state.current_step}.`}
 
 RESUMEN DE TODOS LOS PASOS (para que conozcas el proceso completo):
 ${stepsOverview}
 
-CONTENIDO DEL PASO ACTUAL (${state.current_step}) — fuente Excel:
+${atIntro ? "INTRODUCCIÓN DEL TRÁMITE" : `CONTENIDO DEL PASO ACTUAL (${state.current_step})`} — fuente Excel:
 ${currentContent}
 
 ${nextContent ? `CONTENIDO DEL SIGUIENTE PASO (${followingStep.step_number}) — lo mostrarás solo si el usuario confirma:\n${nextContent}` : "ESTE ES EL ÚLTIMO PASO."}
@@ -2255,9 +2315,16 @@ async function askAI(userId, countryCode, question, options = {}) {
             // El módulo de comprensión decide si sigue en el mismo tema (duda sobre
             // el paso actual → se atiende dentro del flujo) o si cambió de tema
             // (→ se busca la nueva intención con la pregunta interpretada).
-            const analysis = await getAnalysis();
+            // Si repite la pregunta del tema (países con introducción), se responde
+            // de nuevo desde el inicio, no como duda del paso actual.
+            const activeFlow = usesIntroFirst(countryCode) ? await getFlowById(countryCode, activeState.flow_id) : null;
+            const repeated = !!activeFlow && questionMatchScore(question, activeFlow.question) === 1
+              && !!stepsIntro(countryCode, activeFlow.answer);
+            const analysis = repeated ? null : await getAnalysis();
             recordAnalysis(analysis);
-            const candidate = analysis && !analysis.topic_changed
+            const candidate = repeated
+              ? { ...activeFlow, similarity: 1 }
+              : analysis && !analysis.topic_changed
               ? null
               : await searchFlow(countryCode, analysis?.standalone_query || question, { originalQuestion: question });
             if (candidate) {
@@ -2447,12 +2514,15 @@ async function askAI(userId, countryCode, question, options = {}) {
           // Un "paso a paso" NO se inicia si el usuario pidió un dato de contacto:
           // se le responde el dato (ruta fundamentada, más abajo), no el proceso.
           if ((normalizedType === "paso a paso" || normalizedType === "paso_a_paso") && !flow.reused_last_topic && !contactRequest) {
-            const { data: steps } = await supabase
+            const { data: storedSteps } = await supabase
               .from("knowledge_steps")
               .select("step_number, step_summary, step_detail")
               .eq("flow_id", flow.flow_id)
               .eq("country_code", countryCode)
               .order("step_number", { ascending: true });
+
+            const intro = stepsIntro(countryCode, flow.answer);
+            const steps = stepsWithoutIntro(storedSteps, intro);
 
             if (!steps || steps.length === 0) {
               return finishTrace(flow.answer, {
@@ -2464,8 +2534,23 @@ async function askAI(userId, countryCode, question, options = {}) {
               });
             }
 
-            await upsertState(userId, countryCode, flow.flow_id, "paso a paso", 1, steps.length);
             traceMetrics.total_steps = steps.length;
+            if (intro) {
+              const response = await presentStepsIntroWithLLM(intro, {
+                question, history, orgName, countryCode, datos: splitDatos(flow.answer).datos,
+              });
+              await upsertState(userId, countryCode, flow.flow_id, "paso a paso", 0, steps.length);
+              return finishTrace(response, {
+                search_type: "flow_paso_a_paso",
+                route: "flow_steps_intro",
+                flow_id: flow.flow_id,
+                total_steps: steps.length,
+                step: 0,
+                ...(await buildSourceMeta(flow.flow_id)),
+              });
+            }
+
+            await upsertState(userId, countryCode, flow.flow_id, "paso a paso", 1, steps.length);
             // El resumen IA no conserva la fase; se toma del detalle del paso 1.
             const firstPhase = String(steps[0].step_detail || "").match(/^Fase \d+ de \d+[^.]*\./);
             // BR: el resumen IA pierde nombres y ciudades (p. ej. PITRIG de Boa Vista,
@@ -2570,4 +2655,5 @@ module.exports = {
   parseRequestedStep,
   salvageStepJson,
   formatAllStepsFallback,
+  stepsIntro,
 };

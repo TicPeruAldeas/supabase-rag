@@ -51,6 +51,28 @@ function parseSteps(text) {
   return steps.map((s, i) => ({ number: i + 1, text: s.text }));
 }
 
+// Texto previo al primer paso ("Puedes hacerlo de dos formas… Por internet:").
+// "" si no hay introducción o si la respuesta está dividida en fases.
+function introBeforeSteps(text) {
+  const lines = String(text || "").split("\n").map(l => l.trim()).filter(Boolean);
+  const first = lines.findIndex(l => STEP_REGEX.test(l));
+  if (first < 1 || lines.some(l => PHASE_REGEX.test(l))) return "";
+  return lines.slice(0, first).join(" ");
+}
+
+// Pasos de la BD (step_number, step_summary, step_detail) sin la introducción
+// que parseSteps antepone al paso 1. El resumen del paso 1 también se reemplaza,
+// porque la IA lo generó a partir del texto con la introducción.
+function stepsWithoutIntro(steps, intro) {
+  if (!intro) return steps;
+  return (steps || []).map(s => {
+    const detail = String(s.step_detail || "").trim();
+    if (s.step_number !== 1 || !detail.startsWith(intro)) return s;
+    const own = detail.slice(intro.length).trim();
+    return own ? { ...s, step_detail: own, step_summary: own } : s;
+  });
+}
+
 // Posición de cada paso dentro de su fase, leída del detalle guardado (el primer
 // paso de cada fase empieza con "Fase X de Y — Nombre."). Recibe [{number, text}]
 // y devuelve un Map number → {phase, totalPhases, name, local, localTotal}, o
@@ -86,4 +108,4 @@ function phaseTitle(p) {
   return `Fase ${p.phase} de ${p.totalPhases}${p.name ? `: ${p.name}` : ""}`;
 }
 
-module.exports = { parseSteps, phasePositions, stepLabel, phaseTitle };
+module.exports = { parseSteps, introBeforeSteps, stepsWithoutIntro, phasePositions, stepLabel, phaseTitle };

@@ -112,6 +112,14 @@ function usesExactNames(countryCode) {
   return EXACT_NAMES_COUNTRIES.has(String(countryCode || "").toUpperCase());
 }
 
+// Países donde, si la respuesta paso a paso trae una introducción (p. ej. las dos
+// formas de pedir refugio), se envía primero sola y después se ofrecen los pasos.
+const INTRO_FIRST_COUNTRIES = new Set(["BR"]);
+
+function usesIntroFirst(countryCode) {
+  return INTRO_FIRST_COUNTRIES.has(String(countryCode || "").toUpperCase());
+}
+
 function langDirective(countryCode) {
   const cc = String(countryCode || "").toUpperCase();
   const format = usesRichFormat(cc) ? richFormatDirective(MAX_WORDS[cc] || DEFAULT_MAX_WORDS) : "";
@@ -473,6 +481,7 @@ function analysisSystem(countryCode, orgName) {
 
 module.exports = {
   usesExactNames,
+  usesIntroFirst,
   getLang,
   usesRichFormat,
   usesAutoLanguage,
