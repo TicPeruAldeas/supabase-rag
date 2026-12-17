@@ -227,6 +227,9 @@ function verifyPassword(pass, stored) {
 // necesitar una columna nueva; verifyPassword ignora la marca.
 const TEMP_MARK = "$temp";
 const hashTempPassword = (pass) => hashPassword(pass) + TEMP_MARK;
+// Ingreso con la contraseña compartida del servidor: también es temporal. Al
+// cambiarla, el usuario principal queda creado en admin_users y la reemplaza.
+const SHARED_PENDING = "compartida";
 const isTempHash = (stored) => String(stored || "").endsWith(TEMP_MARK);
 
 // Normaliza el texto de países ("*", "CO", "PE|CO") a un arreglo.
@@ -351,7 +354,7 @@ module.exports = function createAdminRouter(supabase) {
       // "cualquiera"). El usuario esperado es ADMIN_USER (por defecto "admin").
       const expectedUser = (process.env.ADMIN_USER || "admin").trim().toLowerCase();
       if (String(user || "").trim().toLowerCase() === expectedUser && safeEqual(pass, sharedPassword)) {
-        return { name: process.env.ADMIN_USER || "admin", countries: ["*"] };
+        return { name: (process.env.ADMIN_USER || "admin").trim(), countries: ["*"], pendingId: SHARED_PENDING };
       }
     }
     return null;
@@ -414,6 +417,21 @@ module.exports = function createAdminRouter(supabase) {
     const again = String(req.body?.password2 || "").trim();
     if (pass.length < 8) return fail("corta");
     if (pass !== again) return fail("distinta");
+
+    if (sess.p === SHARED_PENDING) {
+      if (safeEqual(pass, sharedPassword)) return fail("igual");
+      const { data: exists, error: findError } = await supabase
+        .from("admin_users").select("id").ilike("username", sess.u).limit(1);
+      if (findError) return fail("sistema");
+      // Otra persona ya la cambió: la compartida dejó de servir.
+      if (exists?.length) return res.redirect("/admin/logout");
+      const { error: insertError } = await supabase
+        .from("admin_users").insert({ username: sess.u, password_hash: hashPassword(pass), countries: "*" });
+      if (insertError) return fail("sistema");
+      setSessionCookie(req, res, { name: sess.u, countries: ["*"] });
+      await audit(supabase, { user: sess.u, action: "clave_cambiada", target: sess.u, ip: clientIp(req) });
+      return res.redirect("/admin/");
+    }
 
     const { data, error } = await supabase
       .from("admin_users")
@@ -559,6 +577,11 @@ module.exports = function createAdminRouter(supabase) {
     res.json({ countries: [...set].sort() });
   });
 
+  // El usuario principal (ADMIN_USER, por defecto "admin") no se elimina ni se
+  // desactiva desde el panel: siempre debe quedar alguien que lo administre.
+  const esPrincipal = (username) =>
+    String(username || "").trim().toLowerCase() === (process.env.ADMIN_USER || "admin").trim().toLowerCase();
+
   router.get("/api/admin-users", async (req, res) => {
     if (!requireGeneralAdmin(req, res)) return;
     const { data, error } = await supabase
@@ -566,7 +589,7 @@ module.exports = function createAdminRouter(supabase) {
       .select("id,username,countries,active,created_at,updated_at")
       .order("username");
     if (error) return res.status(503).json({ error: "Falta la tabla admin_users. Corre la migración.", detail: error.message });
-    res.json({ users: data, envFallback: adminUsers.size > 0 ? [...adminUsers.keys()] : [] });
+    res.json({ users: data.map((u) => ({ ...u, principal: esPrincipal(u.username) })), envFallback: adminUsers.size > 0 ? [...adminUsers.keys()] : [] });
   });
 
   router.post("/api/admin-users", async (req, res) => {
@@ -577,6 +600,9 @@ module.exports = function createAdminRouter(supabase) {
     if (!username || !password) return res.status(400).json({ error: "Usuario y contraseña son obligatorios" });
     if (password.length < 8) return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres" });
     if (!COUNTRY_SPEC.test(countries)) return res.status(400).json({ error: 'Países inválidos. Usa "*", "CO" o "PE|CO"' });
+    if (esPrincipal(username) && countries !== "*") {
+      return res.status(400).json({ error: "El usuario principal debe tener acceso a todos los países" });
+    }
 
     const { error } = await supabase.from("admin_users").insert({
       username, password_hash: hashTempPassword(password), countries: countries.toUpperCase() === "*" ? "*" : countries.toUpperCase(),
@@ -607,6 +633,14 @@ module.exports = function createAdminRouter(supabase) {
       patch.countries = c.toUpperCase() === "*" ? "*" : c.toUpperCase();
     }
     if (req.body?.active !== undefined) patch.active = !!req.body.active;
+    if (patch.active === false || (patch.countries !== undefined && patch.countries !== "*")) {
+      const { data: found, error: findError } = await supabase
+        .from("admin_users").select("username").eq("id", req.params.id).limit(1);
+      if (findError) return res.status(500).json({ error: findError.message });
+      if (esPrincipal(found?.[0]?.username)) {
+        return res.status(400).json({ error: "El usuario principal no se puede desactivar ni limitar a un país" });
+      }
+    }
     if (Object.keys(patch).length === 0) return res.status(400).json({ error: "Nada que actualizar" });
     patch.updated_at = new Date().toISOString();
 
@@ -622,6 +656,7 @@ module.exports = function createAdminRouter(supabase) {
     const { data: found } = await supabase.from("admin_users").select("username").eq("id", req.params.id).limit(1);
     const nombre = found?.[0]?.username;
     if (!nombre) return res.status(404).json({ error: "Usuario no encontrado" });
+    if (esPrincipal(nombre)) return res.status(400).json({ error: "El usuario principal no se puede eliminar" });
     // Evita que alguien se elimine a sí mismo y se quede fuera.
     if (String(nombre).toLowerCase() === String(req.adminUser.name).toLowerCase()) {
       return res.status(400).json({ error: "No puedes eliminar tu propio usuario" });

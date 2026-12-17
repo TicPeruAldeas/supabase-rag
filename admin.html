@@ -398,7 +398,8 @@
           bDel.onclick=async()=>{ if(!(await confirmar("¿Eliminar a "+u.username+"?\n\nPerderá el acceso al panel de inmediato.",{si:"Eliminar",peligro:true}))) return;
             try{ await api("/admin/api/admin-users/"+u.id,{method:"DELETE"}); uMsg("Usuario eliminado",true); loadAdminUsers(); }catch(e){ uMsg(e.message,false); } };
 
-          acts.append(bEdit,bTog,bDel);
+          acts.append(bEdit);
+          if(!u.principal) acts.append(bTog,bDel);
           top.append(nombre,paises,estado,sp,acts);
           row.appendChild(top);
 
