@@ -1,4 +1,4 @@
-// Agente de Brasil (BR): "Maria", en portugués, con las mismas funciones que PE
+// Agente de Brasil (BR): "Alba", en portugués, con las mismas funciones que PE
 // (Producto 3). Colombia (CO) no cambia.
 process.env.SUPABASE_URL = process.env.SUPABASE_URL || "http://localhost";
 process.env.SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "dummy";
@@ -11,16 +11,16 @@ const assert = require("node:assert");
 const { langDirective, strings } = require("../lang");
 const { isContactRequest, usesStrictContact, usesReexplain } = require("../rag-service");
 
-test("BR se presenta como Maria y pide aceptar la política de privacidad con el botón Aceito", () => {
+test("BR se presenta como Alba y pide aceptar la política de privacidad con el botón Aceito", () => {
   const s = strings("BR");
-  assert.match(s.consentText("Ana"), /^Olá, Ana, que bom ter você aqui! Sou a Maria, assistente virtual da Aldeias Infantis SOS - Brasil. 🧸/);
+  assert.match(s.consentText("Ana"), /^Olá, Ana, que bom ter você aqui! Sou a Alba, agente Brasil Multipaís da Aldeias Infantis SOS - Brasil. 🧸/);
   assert.match(s.consentText(), /^Olá, que bom ter você aqui!/);
   assert.match(s.consentText("Ana"), /Você aceita a Política de Privacidade da Aldeias Infantis SOS\?/);
   assert.match(s.consentText("Ana"), /https:\/\/www\.aldeiasinfantis\.org\.br\/privacidade-e-seguranca$/);
   assert.strictEqual(s.consentButtonTitle(), "Aceito");
 });
 
-test("BR: bienvenida con las 3 categorías y despedida de Maria", () => {
+test("BR: bienvenida con las 3 categorías y despedida de Alba", () => {
   const s = strings("BR");
   const welcome = s.welcome("Ana");
   assert.match(welcome, /^Obrigada! Posso te ajudar com estes temas:/);
@@ -28,7 +28,7 @@ test("BR: bienvenida con las 3 categorías y despedida de Maria", () => {
     assert.ok(welcome.includes(`*${cat}:*`), cat);
   }
   assert.match(welcome, /Qual a sua pergunta\?$/);
-  const adeus = "A Aldeias Infantis SOS e a Maria agradecem pelo contato. Quando precisar de algo, é só chamar! Até breve! 👋";
+  const adeus = "A Aldeias Infantis SOS e a Alba agradecem pelo contato. Quando precisar de algo, é só chamar! Até breve! 👋";
   assert.strictEqual(s.closing(), adeus);
   assert.strictEqual(s.inactivityFarewell(), adeus);
   assert.match(s.inactivityFarewellSteps(), /\*próximo\*/);
@@ -68,7 +68,7 @@ test("BR: respuestas cortas como el agente de prueba (40 palabras; 65 por paso)"
 });
 
 test("BR: el saludo en medio de la conversación también dice Aldeias Infantis SOS - Brasil", () => {
-  assert.match(strings("BR").smallTalk(), /^Olá! Sou a Maria, assistente virtual da Aldeias Infantis SOS - Brasil\. 🧸/);
+  assert.match(strings("BR").smallTalk(), /^Olá! Sou a Alba, agente Brasil Multipaís da Aldeias Infantis SOS - Brasil\. 🧸/);
 });
 
 test("CO y BR no derivan a los canales de la organización; PE sí", () => {

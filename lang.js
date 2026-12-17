@@ -274,20 +274,20 @@ const BR_TOPICS = [
   "🤝 *Acesso a Direitos e Serviços:* saúde, escola, benefícios, trabalho e justiça",
 ].join("\n");
 
-// Textos del agente de Brasil ("Maria"), en portugués, tomados de los mensajes
+// Textos del agente de Brasil ("Alba"), en portugués, tomados de los mensajes
 // que envió el equipo de Brasil (bienvenida, consentimiento y despedida) con
 // correcciones mínimas. El botón dice "Aceito" porque el texto pregunta si acepta.
-const BR_FAREWELL = "A Aldeias Infantis SOS e a Maria agradecem pelo contato. Quando precisar de algo, é só chamar! Até breve! 👋";
+const BR_FAREWELL = "A Aldeias Infantis SOS e a Alba agradecem pelo contato. Quando precisar de algo, é só chamar! Até breve! 👋";
 
 function brazilAgentStrings(topics) {
   return {
     consentText: (userName) => {
       const saudacao = userName ? `Olá, ${userName}, que bom ter você aqui!` : "Olá, que bom ter você aqui!";
-      return `${saudacao} Sou a Maria, assistente virtual da Aldeias Infantis SOS - Brasil. 🧸 Estou aqui para te ajudar com as dúvidas e informações de que você precisar sobre migração no Brasil!\n\nDurante a nossa conversa, alguns dados podem ser coletados. Você aceita a Política de Privacidade da Aldeias Infantis SOS? Acesse nossa Política de Privacidade no link: https://www.aldeiasinfantis.org.br/privacidade-e-seguranca`;
+      return `${saudacao} Sou a Alba, agente Brasil Multipaís da Aldeias Infantis SOS - Brasil. 🧸 Estou aqui para te ajudar com as dúvidas e informações de que você precisar sobre migração no Brasil!\n\nDurante a nossa conversa, alguns dados podem ser coletados. Você aceita a Política de Privacidade da Aldeias Infantis SOS? Acesse nossa Política de Privacidade no link: https://www.aldeiasinfantis.org.br/privacidade-e-seguranca`;
     },
     consentButtonTitle: () => "Aceito",
     welcome: () => `Obrigada! Posso te ajudar com estes temas:\n\n${topics}\n\nQual a sua pergunta?`,
-    smallTalk: () => `Olá! Sou a Maria, assistente virtual da Aldeias Infantis SOS - Brasil. 🧸 Posso te ajudar com estes temas:\n\n${topics}\n\nQual a sua pergunta?`,
+    smallTalk: () => `Olá! Sou a Alba, agente Brasil Multipaís da Aldeias Infantis SOS - Brasil. 🧸 Posso te ajudar com estes temas:\n\n${topics}\n\nQual a sua pergunta?`,
     fallbackNoExcel: () => `Entendo o que você precisa 💙, mas sobre esse assunto ainda não tenho informação.\n\nPosso te orientar sobre seus documentos, a proteção dos seus filhos e o acesso a saúde, escola, benefícios, trabalho e justiça. Quer que eu te ajude com algum desses temas?`,
     // Opción 4 (solo informativa): sin contacto, no deriva a la organización.
     // Sin ofrecer contactos que no tiene (caso Manaus, 03/12: «Sim» repetido sin
@@ -299,7 +299,7 @@ function brazilAgentStrings(topics) {
     closingInFlow: () => BR_FAREWELL,
     inactivityFarewell: () => BR_FAREWELL,
     // Variante si quedó a mitad de un paso a paso: invita a retomarlo.
-    inactivityFarewellSteps: () => "A Aldeias Infantis SOS e a Maria agradecem pelo contato. Quando quiser continuar com os passos, me escreva *próximo* e seguimos de onde paramos. Até breve! 👋",
+    inactivityFarewellSteps: () => "A Aldeias Infantis SOS e a Alba agradecem pelo contato. Quando quiser continuar com os passos, me escreva *próximo* e seguimos de onde paramos. Até breve! 👋",
     // Encuesta de satisfacción al despedirse (ver survey.js).
     surveyQuestion: () => "Antes de concluir, conte para a gente: nossa conversa foi boa ou pode melhorar?",
     surveyGoodTitle: () => "Foi boa 👍",
@@ -337,7 +337,7 @@ const COUNTRY_STRINGS = {
     // Consentimiento, saludo y despedida propios de Perú (dic. 2026).
     ...PE_TEXTS,
   },
-  // BR (Producto 3): agente "Maria", en portugués. CO no cambia por ahora.
+  // BR (Producto 3): agente "Alba", en portugués. CO no cambia por ahora.
   BR: brazilAgentStrings(BR_TOPICS),
   // CO (Producto 3): igual que el agente de prueba. Sin información no deriva a
   // la organización (su matriz no tiene sus contactos): recuerda sus temas.

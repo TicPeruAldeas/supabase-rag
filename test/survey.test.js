@@ -40,13 +40,13 @@ test("BR: textos de la encuesta en portugués y botones de hasta 20 caracteres",
   assert.match(s.surveyQuestion(), /foi boa ou pode melhorar\?$/);
   for (const title of [s.surveyGoodTitle(), s.surveyImproveTitle()]) assert.ok([...title].length <= 20, title);
   assert.match(s.surveyAskComment(), /O que podemos melhorar\?/);
-  assert.match(s.surveyThanksGood(), /A Aldeias Infantis SOS e a Maria agradecem pelo contato/);
-  assert.match(s.surveyThanksComment(), /A Aldeias Infantis SOS e a Maria agradecem pelo contato/);
+  assert.match(s.surveyThanksGood(), /A Aldeias Infantis SOS e a Alba agradecem pelo contato/);
+  assert.match(s.surveyThanksComment(), /A Aldeias Infantis SOS e a Alba agradecem pelo contato/);
 });
 
 test("BR: la despedida automática lleva la encuesta; al calificar después solo agradece", () => {
   const s = strings("BR");
-  assert.match(s.surveyInactivityFarewell(), /^A Aldeias Infantis SOS e a Maria agradecem pelo contato/);
+  assert.match(s.surveyInactivityFarewell(), /^A Aldeias Infantis SOS e a Alba agradecem pelo contato/);
   assert.match(s.surveyInactivityFarewell(), /nossa conversa foi boa ou pode melhorar\?$/);
   assert.doesNotMatch(s.surveyThanksGoodLate(), /agradecem pelo contato/);
   assert.doesNotMatch(s.surveyThanksCommentLate(), /agradecem pelo contato/);
