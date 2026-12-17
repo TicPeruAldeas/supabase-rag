@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Aldeas · Crear contraseña</title>
+  <style>
+    :root { --green:#075e54; --green2:#128c7e; --line:#e6e6e6; --muted:#667781; --text:#111b21; }
+    * { box-sizing:border-box; }
+    html,body { height:100%; margin:0; font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif; color:var(--text); }
+    body { display:flex; align-items:center; justify-content:center; background:#eef3f2; padding:20px; }
+    .card { background:#fff; width:100%; max-width:380px; border-radius:12px; box-shadow:0 6px 24px rgba(0,0,0,.10); overflow:hidden; }
+    .head { background:var(--green); color:#fff; padding:22px 24px; }
+    .head h1 { margin:0; font-size:18px; font-weight:600; }
+    .head p { margin:6px 0 0; font-size:13px; opacity:.85; }
+    form { padding:22px 24px 24px; }
+    label { display:block; font-size:13px; font-weight:600; margin:0 0 6px; }
+    input { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:8px; font-size:15px; outline:none; margin-bottom:14px; }
+    input:focus { border-color:var(--green2); box-shadow:0 0 0 3px rgba(18,140,126,.12); }
+    button { width:100%; background:var(--green2); color:#fff; border:0; border-radius:8px; padding:12px; font-size:15px; font-weight:600; cursor:pointer; }
+    button:hover { background:var(--green); }
+    /* Campo de contraseña con botón para mostrar/ocultar */
+    .pwd { position:relative; }
+    .pwd input { padding-right:44px; }
+    .pwd .eye { position:absolute; right:5px; top:5px; width:34px; height:34px; padding:0; margin:0;
+      display:flex; align-items:center; justify-content:center; background:transparent; border:0;
+      border-radius:6px; color:var(--muted); cursor:pointer; }
+    .pwd .eye:hover { background:#f2f2f2; color:var(--text); }
+    .pwd .eye:focus-visible { outline:2px solid var(--green2); outline-offset:1px; }
+    .error { background:#fdecea; color:#a3261b; border:1px solid #f5c6c2; border-radius:8px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
+    .info { margin:0 0 16px; font-size:14px; line-height:1.45; }
+    .foot a { color:var(--green2); }
+    .foot { text-align:center; font-size:12px; color:var(--muted); padding:0 24px 20px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <h1>Crea tu contraseña</h1>
+      <p>Aldeas Infantiles SOS</p>
+    </div>
+    <form method="POST" action="/admin/cambiar-clave">
+      <p class="info">Ingresaste con una contraseña temporal. Para continuar, crea una que solo tú conozcas.</p>
+      <div class="error" id="err" role="alert" style="display:none;"></div>
+      <label for="password">Nueva contraseña</label>
+      <div class="pwd">
+        <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" autofocus required />
+        <button type="button" class="eye" id="eye" aria-label="Mostrar contraseña" title="Mostrar contraseña"></button>
+      </div>
+      <label for="password2">Repite la contraseña</label>
+      <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="8" required />
+      <button type="submit">Guardar y entrar</button>
+    </form>
+    <div class="foot">Mínimo 8 caracteres. <a href="/admin/logout">Salir</a></div>
+  </div>
+  <script>
+    var ERRORES = {
+      corta: "La contraseña debe tener al menos 8 caracteres.",
+      distinta: "Las dos contraseñas no coinciden.",
+      igual: "Elige una contraseña distinta de la temporal.",
+      sistema: "No se pudo guardar. Inténtalo de nuevo."
+    };
+    function mostrarError(texto) {
+      var err = document.getElementById("err");
+      err.textContent = texto;
+      err.style.display = "block";
+    }
+    var codigo = new URLSearchParams(location.search).get("error");
+    if (codigo) mostrarError(ERRORES[codigo] || ERRORES.sistema);
+    document.querySelector("form").addEventListener("submit", function (e) {
+      if (document.getElementById("password").value.trim() !== document.getElementById("password2").value.trim()) {
+        e.preventDefault();
+        mostrarError(ERRORES.distinta);
+      }
+    });
+
+    // Mostrar / ocultar contraseña
+    var ICON_SHOW = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>';
+    var ICON_HIDE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-6.5 0-10-8-10-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+    var pwd = document.getElementById("password");
+    var eye = document.getElementById("eye");
+    eye.innerHTML = ICON_SHOW;
+    eye.addEventListener("click", function () {
+      var mostrar = pwd.type === "password";
+      pwd.type = mostrar ? "text" : "password";
+      document.getElementById("password2").type = pwd.type;
+      eye.innerHTML = mostrar ? ICON_HIDE : ICON_SHOW;
+      var etiqueta = mostrar ? "Ocultar contraseña" : "Mostrar contraseña";
+      eye.setAttribute("aria-label", etiqueta);
+      eye.setAttribute("title", etiqueta);
+      pwd.focus();
+    });
+  </script>
+</body>
+</html>

@@ -35,6 +35,7 @@ const ROUTE_LABELS = {
   flow_grounded_rewrite: "Respuesta de la base de conocimiento",
   flow_grounded_followup: "Seguimiento del tema anterior",
   flow_step_start: "Inicio de guía paso a paso",
+  flow_steps_intro: "Opciones antes de la guía paso a paso",
   flow_step_without_steps: "Respuesta paso a paso",
   flow_location_followup: "Respuesta según la ciudad",
   flow_location_followup_nlu: "Respuesta según la ciudad",
@@ -221,6 +222,13 @@ function verifyPassword(pass, stored) {
   return safeEqual(crypto.scryptSync(String(pass), salt, 64).toString("hex"), hash);
 }
 
+// Contraseña temporal: la puso otra persona (al crear o restablecer el usuario)
+// y hay que cambiarla en el primer ingreso. Se marca al final del hash para no
+// necesitar una columna nueva; verifyPassword ignora la marca.
+const TEMP_MARK = "$temp";
+const hashTempPassword = (pass) => hashPassword(pass) + TEMP_MARK;
+const isTempHash = (stored) => String(stored || "").endsWith(TEMP_MARK);
+
 // Normaliza el texto de países ("*", "CO", "PE|CO") a un arreglo.
 function parseCountries(raw) {
   const value = String(raw || "*").trim();
@@ -318,13 +326,17 @@ module.exports = function createAdminRouter(supabase) {
     if (user) {
       const { data, error } = await supabase
         .from("admin_users")
-        .select("username,password_hash,countries,active")
+        .select("id,username,password_hash,countries,active")
         .ilike("username", user)
         .limit(1);
       if (!error && data && data.length > 0) {
         const row = data[0];
         if (row.active && verifyPassword(pass, row.password_hash)) {
-          return { name: row.username, countries: parseCountries(row.countries) };
+          return {
+            name: row.username,
+            countries: parseCountries(row.countries),
+            ...(isTempHash(row.password_hash) ? { pendingId: row.id } : {}),
+          };
         }
         return null; // usuario existe en BD: no se cae al respaldo
       }
@@ -346,7 +358,11 @@ module.exports = function createAdminRouter(supabase) {
   }
 
   function setSessionCookie(req, res, identity) {
-    const token = signSession({ u: identity.name, c: identity.countries, exp: Date.now() + SESSION_TTL_MS });
+    const token = signSession({
+      u: identity.name, c: identity.countries, exp: Date.now() + SESSION_TTL_MS,
+      // Ingresó con contraseña temporal: esta sesión solo sirve para cambiarla.
+      ...(identity.pendingId ? { p: identity.pendingId } : {}),
+    });
     const secure = (req.headers["x-forwarded-proto"] || req.protocol) === "https";
     res.setHeader("Set-Cookie",
       `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/admin; HttpOnly; SameSite=Lax; ` +
@@ -379,9 +395,62 @@ module.exports = function createAdminRouter(supabase) {
     res.redirect("/admin/login");
   });
 
+  // ── Cambio obligatorio de la contraseña temporal ──
+  router.get("/cambiar-clave", (req, res) => {
+    const sess = verifySession(parseCookies(req)[SESSION_COOKIE]);
+    if (!sess) return res.redirect("/admin/login");
+    if (!sess.p) return res.redirect("/admin/");
+    res.sendFile(path.join(__dirname, "admin-clave.html"));
+  });
+
+  router.post("/cambiar-clave", async (req, res) => {
+    const sess = verifySession(parseCookies(req)[SESSION_COOKIE]);
+    if (!sess) return res.redirect("/admin/login");
+    if (!sess.p) return res.redirect("/admin/");
+    const fail = (code) => res.redirect(`/admin/cambiar-clave?error=${code}`);
+
+    // .trim() igual que en el login, para que la clave guardada coincida.
+    const pass = String(req.body?.password || "").trim();
+    const again = String(req.body?.password2 || "").trim();
+    if (pass.length < 8) return fail("corta");
+    if (pass !== again) return fail("distinta");
+
+    const { data, error } = await supabase
+      .from("admin_users")
+      .select("id,username,password_hash,countries,active")
+      .eq("id", sess.p)
+      .limit(1);
+    if (error) return fail("sistema");
+    const row = data?.[0];
+    // Ya se cambió, o el usuario fue eliminado o desactivado: volver a ingresar.
+    if (!row || !row.active || !isTempHash(row.password_hash)) return res.redirect("/admin/logout");
+    if (verifyPassword(pass, row.password_hash)) return fail("igual");
+
+    // Se exige el hash leído: si alguien la cambió mientras tanto, no se pisa.
+    const { data: saved, error: saveError } = await supabase
+      .from("admin_users")
+      .update({ password_hash: hashPassword(pass), updated_at: new Date().toISOString() })
+      .eq("id", row.id)
+      .eq("password_hash", row.password_hash)
+      .select("id");
+    if (saveError) return fail("sistema");
+    if (!saved || saved.length === 0) return res.redirect("/admin/logout");
+
+    setSessionCookie(req, res, { name: row.username, countries: parseCountries(row.countries) });
+    await audit(supabase, { user: row.username, action: "clave_cambiada", target: row.username, ip: clientIp(req) });
+    res.redirect("/admin/");
+  });
+
   // ── Autenticación: cookie de sesión, o Basic Auth como respaldo ──
+  const CAMBIO_PENDIENTE = "Debes cambiar tu contraseña temporal para usar el panel";
+  function pedirCambio(req, res) {
+    if (req.path.startsWith("/api/")) return res.status(403).json({ error: CAMBIO_PENDIENTE });
+    return res.redirect("/admin/cambiar-clave");
+  }
+
   router.use(async (req, res, next) => {
     const sess = verifySession(parseCookies(req)[SESSION_COOKIE]);
+    if (sess?.p) return pedirCambio(req, res);
     if (sess) {
       req.adminUser = { name: sess.u, countries: sess.c };
       return next();
@@ -391,6 +460,7 @@ module.exports = function createAdminRouter(supabase) {
       const decoded = Buffer.from(encoded, "base64").toString();
       const i = decoded.indexOf(":");
       const identity = await checkCredentials(i >= 0 ? decoded.slice(0, i) : "", i >= 0 ? decoded.slice(i + 1) : decoded);
+      if (identity?.pendingId) return res.status(403).json({ error: CAMBIO_PENDIENTE });
       if (identity) {
         req.adminUser = identity;
         return next();
@@ -509,7 +579,7 @@ module.exports = function createAdminRouter(supabase) {
     if (!COUNTRY_SPEC.test(countries)) return res.status(400).json({ error: 'Países inválidos. Usa "*", "CO" o "PE|CO"' });
 
     const { error } = await supabase.from("admin_users").insert({
-      username, password_hash: hashPassword(password), countries: countries.toUpperCase() === "*" ? "*" : countries.toUpperCase(),
+      username, password_hash: hashTempPassword(password), countries: countries.toUpperCase() === "*" ? "*" : countries.toUpperCase(),
     });
     if (error) {
       const dup = /duplicate|unique/i.test(error.message);
@@ -524,7 +594,12 @@ module.exports = function createAdminRouter(supabase) {
     const patch = {};
     if (req.body?.password) {
       if (String(req.body.password).length < 8) return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres" });
-      patch.password_hash = hashPassword(String(req.body.password));
+      // La propia contraseña queda definitiva; la de otra persona, temporal.
+      const { data: found, error: findError } = await supabase
+        .from("admin_users").select("username").eq("id", req.params.id).limit(1);
+      if (findError) return res.status(500).json({ error: findError.message });
+      const propia = String(found?.[0]?.username || "").toLowerCase() === String(req.adminUser.name).toLowerCase();
+      patch.password_hash = (propia ? hashPassword : hashTempPassword)(String(req.body.password));
     }
     if (req.body?.countries !== undefined) {
       const c = String(req.body.countries).trim();
