@@ -1281,6 +1281,22 @@ function stepsIntro(countryCode, answer) {
   return usesIntroFirst(countryCode) ? introBeforeSteps(splitDatos(answer).respuesta) : "";
 }
 
+// La persona elige una opción de la introducción que no tiene pasos (p. ej. pedir
+// refugio en persona): se le dice todo de una vez. Caso real (BR, 17/12): el
+// agente preguntaba la ciudad y, al recibirla, respondía que no tenía la dirección.
+// Va al final del prompt para prevalecer sobre la REGLA C (preguntar la ciudad).
+function otherOptionDirective(intro) {
+  return `
+
+OPCIÓN SIN PASO A PASO (OBLIGATORIO; prevalece sobre la REGLA C y las demás indicaciones): el paso a paso corresponde solo a una de las opciones de esta introducción:
+"${intro}"
+Si la persona prefiere otra opción (por ejemplo, ir en persona) o pregunta por ella, usa accion "detalle" y en una sola respuesta:
+1. Dile en una frase que puede acudir a uno de los lugares que menciona la introducción para esa opción, con todas sus ciudades.
+2. Si DATOS DE CONTACTO trae la dirección o el horario de esos lugares, dáselos. Si no los trae, no lo menciones; solo si la persona los pide, dile que no los tienes y que puede buscarlos en internet.
+3. Termina preguntando si quiere continuar con el paso a paso de la opción que sí lo tiene.
+Escribe "respuesta" en el idioma ya indicado. NO le preguntes en qué ciudad está: esa respuesta no cambia lo que puedes darle.`;
+}
+
 async function presentStepsIntroWithLLM(intro, { question, history, orgName, countryCode, datos }) {
   return startActiveObservation("claude-steps-intro", async (obs) => {
     obs.update({ input: { question } });
@@ -1659,7 +1675,7 @@ async function handlePasoAPaso(userId, countryCode, question, state) {
 Estás orientando al usuario en un proceso de ${state.total_steps} pasos por WhatsApp. ${atIntro
   ? `Todavía NO ha empezado los pasos: ya le contaste las opciones del trámite y le ofreciste el paso a paso.
 - Si elige la opción que tiene los pasos, o acepta verlos → muestra el Paso 1 (accion: "siguiente").
-- Si elige otra opción, responde solo con lo que dice la introducción sobre ella; si pide algo que no está (dirección, horario, pasos), dile que no lo tienes y ofrece el paso a paso disponible (accion: "detalle").
+- Si elige otra opción → sigue la regla OPCIÓN SIN PASO A PASO (accion: "detalle").
 - Si repite su pregunta, vuelve a contarle todas las opciones (accion: "detalle").`
   : `Va en el paso ${state.current_step}.`}
 
@@ -1698,7 +1714,7 @@ REGLAS para el campo "respuesta":
       max_tokens: 600,
       system: [
         { type: "text", text: STATIC_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
-        { type: "text", text: systemContext + langDirective(countryCode) },
+        { type: "text", text: systemContext + langDirective(countryCode) + (intro ? otherOptionDirective(intro) : "") },
       ],
       messages: [...history, { role: "user", content: question }],
     });

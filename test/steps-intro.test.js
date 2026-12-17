@@ -146,6 +146,27 @@ test("BR: al elegir una opción con sus palabras, el modelo sabe que no empezó 
   assert.deepStrictEqual(activeStep(), [1]);
 });
 
+test("BR: si prefiere ir en persona, el modelo recibe la orden de no preguntar la ciudad", async () => {
+  for (const antes of [[], ["sim"]]) { // antes de empezar los pasos y en el paso 1
+    seed("BR");
+    await say("BR", PREGUNTA);
+    for (const m of antes) await say("BR", m);
+    stepJson = { accion: "detalle", respuesta: "Você pode ir a Boa Vista, Pacaraima ou Manaus." };
+    await say("BR", "Prefiro ir pessoalmente");
+    assert.match(prompts.at(-1), /NO le preguntes en qué ciudad está[^\n]*$/);
+    assert.ok(prompts.at(-1).includes(INTRO));
+    assert.deepStrictEqual(activeStep(), [antes.length]);
+  }
+});
+
+test("CO: la regla de la opción sin pasos no se envía", async () => {
+  seed("CO");
+  await say("CO", PREGUNTA);
+  stepJson = { accion: "detalle", respuesta: "Claro." };
+  await say("CO", "prefiero ir en persona");
+  assert.doesNotMatch(prompts.at(-1), /OPCIÓN SIN PASO A PASO/);
+});
+
 test("BR: «não» cierra la guía sin avanzar", async () => {
   seed("BR");
   await say("BR", PREGUNTA);
