@@ -98,6 +98,8 @@
     .pwrap input { flex:1; }
     .mini { border:1px solid var(--line); background:#fff; border-radius:8px; padding:0 11px; cursor:pointer; font-size:12px; white-space:nowrap; }
     .mini:hover { background:#f5f5f5; }
+    .mini.copy { min-width:76px; }
+    .mini.ok { color:#0b7a43; border-color:#0b7a43; background:#e7f6ee; }
     .chips { display:flex; gap:7px; flex-wrap:wrap; }
     .chip { border:1px solid var(--line); background:#fff; border-radius:20px; padding:6px 13px; cursor:pointer; font-size:13px; user-select:none; }
     .chip:hover { background:#f5f5f5; }
@@ -232,6 +234,7 @@
               <input type="password" id="nuPass" placeholder="mínimo 8 caracteres" autocomplete="new-password" />
               <button type="button" class="mini" id="nuEye">Ver</button>
               <button type="button" class="mini" id="nuGen">Generar</button>
+              <button type="button" class="mini copy" id="nuCopy">Copiar</button>
             </div>
           </div>
           <div class="field">
@@ -318,9 +321,9 @@
     }
 
     // ── Gestión de usuarios del panel ──
-    function uMsg(text, ok){
+    function uMsg(text, ok, cuanto){
       const el=$("userMsg"); el.className="msg "+(ok?"ok":"bad"); el.textContent=text;
-      if(ok) setTimeout(()=>{ el.className="msg"; }, 2500);
+      if(ok) setTimeout(()=>{ el.className="msg"; }, cuanto||2500);
     }
 
     async function api(url, opts){
@@ -371,6 +374,19 @@
       return [...a].map(n=>abc[n%abc.length]).join("");
     }
 
+    // Copia la contraseña del campo y lo confirma con un check en el botón.
+    function botonCopiar(boton, campo){
+      let t;
+      boton.addEventListener("click", async()=>{
+        if(!campo.value) return uMsg("Primero escribe o genera una contraseña",false);
+        try{ await navigator.clipboard.writeText(campo.value); }
+        catch(e){ return uMsg("No se pudo copiar. Selecciona la contraseña y cópiala con Ctrl + C",false); }
+        $("userMsg").className="msg"; // quita un aviso anterior
+        boton.textContent="✓ Copiado"; boton.classList.add("ok");
+        clearTimeout(t); t=setTimeout(()=>{ boton.textContent="Copiar"; boton.classList.remove("ok"); },2500);
+      });
+    }
+
     async function loadAdminUsers(){
       const cont=$("userList");
       cont.innerHTML='<div class="uempty">Cargando…</div>';
@@ -413,7 +429,9 @@
           pver.onclick=()=>{ pin.type=pin.type==="password"?"text":"password"; pver.textContent=pin.type==="password"?"Ver":"Ocultar"; };
           const pgen=document.createElement("button"); pgen.type="button"; pgen.className="mini"; pgen.textContent="Generar";
           pgen.onclick=()=>{ pin.value=generarClave(); pin.type="text"; pver.textContent="Ocultar"; };
-          pw.append(pin,pver,pgen); f1.appendChild(pw);
+          const pcop=document.createElement("button"); pcop.type="button"; pcop.className="mini copy"; pcop.textContent="Copiar";
+          botonCopiar(pcop,pin);
+          pw.append(pin,pver,pgen,pcop); f1.appendChild(pw);
 
           const f2=document.createElement("div"); f2.className="field";
           f2.innerHTML='<label>¿Qué conversaciones puede ver?</label>';
@@ -428,7 +446,7 @@
             const cuerpo={ countries: selector.valor() };
             if(pin.value) cuerpo.password=pin.value;
             try{ await api("/admin/api/admin-users/"+u.id,{method:"PATCH",body:JSON.stringify(cuerpo)});
-              uMsg("Cambios guardados para "+u.username,true); loadAdminUsers(); }catch(e){ uMsg(e.message,false); }
+              uMsg(cuerpo.password ? "Contraseña temporal guardada para "+u.username+". Al ingresar, el panel pedirá crear otra." : "Cambios guardados para "+u.username,true,cuerpo.password?7000:0); loadAdminUsers(); }catch(e){ uMsg(e.message,false); }
           };
           acciones.append(bSave,bCancel);
           ed.append(f1,f2,acciones);
@@ -530,6 +548,7 @@
     $("nuEye").addEventListener("click", ()=>{ const p=$("nuPass");
       p.type=p.type==="password"?"text":"password"; $("nuEye").textContent=p.type==="password"?"Ver":"Ocultar"; });
     $("nuGen").addEventListener("click", ()=>{ $("nuPass").value=generarClave(); $("nuPass").type="text"; $("nuEye").textContent="Ocultar"; });
+    botonCopiar($("nuCopy"),$("nuPass"));
     $("nuAdd").addEventListener("click", async()=>{
       const username=$("nuUser").value.trim(), password=$("nuPass").value;
       const countries=selectorNuevo?selectorNuevo.valor():"*";

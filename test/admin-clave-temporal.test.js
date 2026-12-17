@@ -128,15 +128,18 @@ test("los usuarios que ya existían entran igual que antes", async (t) => {
   assert.equal((await call("GET", "/", { cookie })).status, 200);
 });
 
-test("restablecer la clave de otra persona es temporal; la propia, no", async (t) => {
+test("la clave puesta desde Usuarios es temporal, también la propia", async (t) => {
   const { db, call, login, admin, create } = await setup(t);
   await create("tic");
   const row = db.tables.admin_users[0];
   const { cookie } = await login("tic", "temporal-123");
   const tic = (await call("POST", "/cambiar-clave", { cookie, form: { password: "solo-tic-456", password2: "solo-tic-456" } })).cookie;
+  await call("PATCH", `/api/admin-users/${row.id}`, { cookie: admin, json: { countries: "*" } });
+  assert.ok(!row.password_hash.endsWith("$temp")); // editar los países no la vuelve temporal
   await call("PATCH", `/api/admin-users/${row.id}`, { cookie: tic, json: { password: "propia-nueva-1" } });
-  assert.ok(!row.password_hash.endsWith("$temp"));
-  await call("PATCH", `/api/admin-users/${row.id}`, { cookie: admin, json: { countries: "PE" } });
+  const propia = (await login("tic", "propia-nueva-1")).cookie;
+  assert.equal((await call("GET", "/", { cookie: propia })).to, "/admin/cambiar-clave");
+  await call("POST", "/cambiar-clave", { cookie: propia, form: { password: "definitiva-1", password2: "definitiva-1" } });
   assert.ok(!row.password_hash.endsWith("$temp"));
   await call("PATCH", `/api/admin-users/${row.id}`, { cookie: admin, json: { password: "puesta-por-otro" } });
   assert.ok(row.password_hash.endsWith("$temp"));

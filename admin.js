@@ -222,7 +222,7 @@ function verifyPassword(pass, stored) {
   return safeEqual(crypto.scryptSync(String(pass), salt, 64).toString("hex"), hash);
 }
 
-// Contraseña temporal: la puso otra persona (al crear o restablecer el usuario)
+// Contraseña temporal: se puso desde «Usuarios» (al crear o editar el usuario)
 // y hay que cambiarla en el primer ingreso. Se marca al final del hash para no
 // necesitar una columna nueva; verifyPassword ignora la marca.
 const TEMP_MARK = "$temp";
@@ -620,12 +620,9 @@ module.exports = function createAdminRouter(supabase) {
     const patch = {};
     if (req.body?.password) {
       if (String(req.body.password).length < 8) return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres" });
-      // La propia contraseña queda definitiva; la de otra persona, temporal.
-      const { data: found, error: findError } = await supabase
-        .from("admin_users").select("username").eq("id", req.params.id).limit(1);
-      if (findError) return res.status(500).json({ error: findError.message });
-      const propia = String(found?.[0]?.username || "").toLowerCase() === String(req.adminUser.name).toLowerCase();
-      patch.password_hash = (propia ? hashPassword : hashTempPassword)(String(req.body.password));
+      // Toda contraseña puesta desde aquí es temporal, también la propia: así el
+      // administrador puede dejar lista su cuenta para entregarla a otra persona.
+      patch.password_hash = hashTempPassword(String(req.body.password));
     }
     if (req.body?.countries !== undefined) {
       const c = String(req.body.countries).trim();
